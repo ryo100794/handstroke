@@ -1,5 +1,5 @@
 import unittest
-from junction_hypotheses import *
+from handstroke.junction_hypotheses import *
 from PIL import Image,ImageDraw
 def draw_shape(kind):
  im=Image.new('L',(75,75));d=ImageDraw.Draw(im)

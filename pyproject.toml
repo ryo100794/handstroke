@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handstroke"
+version = "0.5.0"
+description = "Japanese handwriting image recognition and stroke reconstruction"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26,<3",
+  "scipy>=1.11,<2",
+  "Pillow>=10,<14",
+  "svgpathtools>=1.6,<2"
+]
+
+[project.scripts]
+handstroke = "handstroke.stroke:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

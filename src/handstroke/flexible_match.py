@@ -3,7 +3,7 @@ Independent candidate generation in vector_match, no reference labels used."""
 import numpy as np
 from scipy.spatial.distance import cdist
 from collections import OrderedDict
-from vector_match import *
+from .vector_match import *
 
 def points(v):
     ns=np.maximum(1,np.ceil(np.maximum(v[:,4],np.linalg.norm(v[:,2:4],axis=1))/.055).astype(int))

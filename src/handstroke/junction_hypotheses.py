@@ -10,9 +10,9 @@ import argparse,json,time,math
 from pathlib import Path
 import numpy as np
 from scipy.spatial.distance import cdist
-from vector_match import *
-from combined_compare import CombinedIndex,separate
-from flexible_match import points,soft_match
+from .vector_match import *
+from .combined_compare import CombinedIndex,separate
+from .flexible_match import points,soft_match
 
 @dataclass
 class Arc:

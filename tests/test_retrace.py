@@ -1,6 +1,6 @@
 import unittest
 from PIL import Image, ImageDraw
-from retrace_hypotheses import *
+from handstroke.retrace_hypotheses import *
 from test_junction import draw_shape
 
 def raster_paths(paths,r):
@@ -65,7 +65,7 @@ class TestRetrace(unittest.TestCase):
         from unittest.mock import patch
         m=draw_shape('t');g=RetraceGraph(m);g.input_mask=m
         h=next(h for h in g.candidates()[0] if h.get('retraces') and len(h['paths'])==1)
-        with patch('retrace_hypotheses.load_templates',return_value={'仮':h['paths']}):
+        with patch('handstroke.retrace_hypotheses.load_templates',return_value={'仮':h['paths']}):
             a=order_trajectory(g,h['paths'],'仮','unused')
             self.assertEqual(a['status'],'provisional_dictionary_order')
             json.dumps(a)

@@ -9,10 +9,10 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.optimize import linear_sum_assignment
 from PIL import Image,ImageDraw
-from jpstroke import load_templates,sha256,thin,read_mask,segment
-from retrace_hypotheses import RetraceGraph,RetraceIndex,order_trajectory,sample_fraction
-from vector_match import Index
-from combined_compare import CombinedIndex
+from .jpstroke import load_templates,sha256,thin,read_mask,segment
+from .retrace_hypotheses import RetraceGraph,RetraceIndex,order_trajectory,sample_fraction
+from .vector_match import Index
+from .combined_compare import CombinedIndex
 S=48
 def normal_paths(paths,stretch=False):
     allp=np.concatenate(paths);lo=allp.min(0);hi=allp.max(0);span=hi-lo

@@ -3,10 +3,10 @@
 A repeated edge is a possible pen retrace, never new observed ink. All v0.3
 hypotheses remain available and all original external edges remain covered.
 """
-from junction_hypotheses import *
+from .junction_hypotheses import *
 from collections import Counter
 from scipy.optimize import linear_sum_assignment
-from jpstroke import stroke_points,load_templates
+from .jpstroke import stroke_points,load_templates
 from scipy.spatial import cKDTree
 
 def edgekey(a,b):return tuple(sorted((a,b)))

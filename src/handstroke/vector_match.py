@@ -9,7 +9,7 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.optimize import linear_sum_assignment
 from PIL import Image, ImageDraw
-from jpstroke import load_templates, sha256, thin, graph, resample, LICENSE, read_mask, segment
+from .jpstroke import load_templates, sha256, thin, graph, resample, LICENSE, read_mask, segment
 
 VERSION=3
 ANGLE=60.
@@ -232,7 +232,7 @@ class Index:
 def reconstruct_ranked(mask,box,archive,char,t0=0.,pressure_ref=None):
     """Recognition and stroke-order reconstruction stay separate.
     Candidate comes from this module, never from the scoring ground truth."""
-    from jpstroke import coord_norm,norm_strokes,N,reconstruct_stroke,stroke_points
+    from .jpstroke import coord_norm,norm_strokes,N,reconstruct_stroke,stroke_points
     from scipy.spatial import cKDTree
     x,y,X,Y=box;roi=np.pad(mask[y:Y,x:X],1);sk=thin(roi)
     p,r,c,e,d=graph(sk);edt=ndi.distance_transform_edt(roi)
@@ -255,10 +255,10 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--boxes');p.add_argument('--orientation',choices=['horizontal','vertical'],default='horizontal');p.add_argument('--output',default='vector_result.json');p.add_argument('--reconstruct-out',help='optional candidate-guided output; all hypotheses marked review');p.add_argument('--rank-mode',choices=['combined','soft','hybrid','assignment','coarse_only'],default='combined')
     args=p.parse_args();idx=Index.build(args.archive,args.index);im,mask,_=read_mask(args.image)
     if args.rank_mode=='combined':
-        from combined_compare import CombinedIndex
+        from .combined_compare import CombinedIndex
         combined=CombinedIndex(idx,Path(args.index).with_name(Path(args.index).stem+'_aspect.npz'))
     elif args.rank_mode!='assignment':
-        from flexible_match import FlexibleIndex
+        from .flexible_match import FlexibleIndex
         flex=FlexibleIndex(idx)
     boxes=json.load(open(args.boxes)) if args.boxes else None
     if isinstance(boxes,dict):boxes=boxes['boxes']
@@ -281,7 +281,7 @@ def main():
         if args.reconstruct_out:
             g,t0=reconstruct_ranked(mask,b,args.archive,rank[0][0],t0,ref);g['candidates']=out[-1]['candidates'];reconstructed.append(g);t0+=.12
     if args.reconstruct_out:
-        from jpstroke import output_files
+        from .jpstroke import output_files
         output_files(im,dict(schema_version=2,dictionary=LICENSE,pressure_is_estimated=True,speed_and_time_are_synthetic=True,recognition_warning='Unvalidated recognition hypotheses; not actual pen order.',glyphs=reconstructed),args.reconstruct_out)
     Path(args.output).write_text(json.dumps(dict(schema=VERSION,rank_mode=args.rank_mode,dictionary=LICENSE,coordinates='normalized x right, y down; start nearest top left',vectors_columns=['x','y','dx','dy','arc_length','source_path_id'],glyphs=out),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

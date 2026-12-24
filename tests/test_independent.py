@@ -1,6 +1,9 @@
 import unittest
 import numpy as np
-from stroke import fuse,mask_normal,mask_paths,pairs_cost,walk_rank
+from handstroke.stroke import fuse,mask_normal,mask_paths,pairs_cost,walk_rank
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from benchmark_independent import oracle_error,parse_tdic,raster,choose
 class V05(unittest.TestCase):
  def test_fusion_reproducible(self):

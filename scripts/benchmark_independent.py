@@ -7,11 +7,11 @@ from pathlib import Path
 from PIL import Image,ImageDraw
 import numpy as np
 from scipy.optimize import linear_sum_assignment
-from jpstroke import thin
-from retrace_hypotheses import RetraceIndex,trajectory_score,sample_fraction
-from stroke import InkIndex,fuse,walk_rank,S,dict_paths
-from vector_match import Index,normalize
-from combined_compare import CombinedIndex
+from handstroke.jpstroke import thin
+from handstroke.retrace_hypotheses import RetraceIndex,trajectory_score,sample_fraction
+from handstroke.stroke import InkIndex,fuse,walk_rank,S,dict_paths
+from handstroke.vector_match import Index,normalize
+from handstroke.combined_compare import CombinedIndex
 
 def parse_tdic(p):
     lines=[s.strip() for s in Path(p).read_text().splitlines() if s.strip()];i=0;out={}

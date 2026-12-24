@@ -10,3 +10,8 @@ independent_report.json
 independent_manifest.json
 *.log
 stroke_result.json
+*.egg-info/
+dist/
+build/
+real_data/
+real_results.json

@@ -1,5 +1,5 @@
-from vector_match import *
-from flexible_match import points,soft_match
+from .vector_match import *
+from .flexible_match import points,soft_match
 # Keep original geometry for fine match. A second aspect-normalised view
 # is only used for retrieval, to avoid overpenalising handwriting stretch.
 def separate(v):

@@ -1,3 +1,9 @@
+test_direction_cost (test_independent.V05.test_direction_cost) ... ok
+test_exact_oracle (test_independent.V05.test_exact_oracle) ... ok
+test_fusion_reproducible (test_independent.V05.test_fusion_reproducible) ... ok
+test_pinned_dataset (test_independent.V05.test_pinned_dataset) ... ok
+test_raster_is_label_blind (test_independent.V05.test_raster_is_label_blind) ... ok
+test_same_raster_different_time (test_independent.V05.test_same_raster_different_time) ... ok
 test_exclusive_ports (test_junction.TestJunction.test_exclusive_ports) ... ok
 test_group_score (test_junction.TestJunction.test_group_score) ... ok
 test_multiple_junctions (test_junction.TestJunction.test_multiple_junctions) ... ok
@@ -18,14 +24,8 @@ test_no_new_ink_and_bounded (test_retrace.TestRetrace.test_no_new_ink_and_bounde
 test_preserves_old (test_retrace.TestRetrace.test_preserves_old) ... ok
 test_pressure_speed (test_retrace.TestRetrace.test_pressure_speed) ... ok
 test_separate_stroke_count_ranking (test_retrace.TestRetrace.test_separate_stroke_count_ranking) ... ok
-test_direction_cost (test_independent.V05.test_direction_cost) ... ok
-test_exact_oracle (test_independent.V05.test_exact_oracle) ... ok
-test_fusion_reproducible (test_independent.V05.test_fusion_reproducible) ... ok
-test_pinned_dataset (test_independent.V05.test_pinned_dataset) ... ok
-test_raster_is_label_blind (test_independent.V05.test_raster_is_label_blind) ... ok
-test_same_raster_different_time (test_independent.V05.test_same_raster_different_time) ... ok
 
 ----------------------------------------------------------------------
-Ran 26 tests in 0.944s
+Ran 26 tests in 0.837s
 
 OK

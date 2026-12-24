@@ -5,19 +5,19 @@
 ## 実行
 
 ```sh
-python -m pip install -r requirements.txt
-python fetch_data.py
-python -m unittest -v test_junction test_retrace test_independent
-python stroke.py input.png --output stroke_result.json
+python -m pip install -e .
+python scripts/fetch_data.py
+python -m unittest discover -s tests -v
+python -m handstroke input.png --output stroke_result.json
 # 縦書き
-python stroke.py input.png --orientation vertical
+python -m handstroke input.png --orientation vertical
 # 検証画像の文字位置が既知の場合（通常は自動分割）
-python stroke.py input.png --boxes boxes.json --output stroke_result.json
+python -m handstroke input.png --boxes boxes.json --output stroke_result.json
 # 独立データでの比較検証
-python benchmark_independent.py
+python scripts/benchmark_independent.py
 ```
 
-初回は6,623文字の辞書インデックスを構築します。キャッシュは再生成可能でGit管理対象外です。KanjiVGとTomoeをSHAで固定し、配布許諾に従って取得します。[出典とライセンス](THIRD_PARTY.md)
+初回は6,623文字の辞書インデックスを構築します。キャッシュは再生成可能でGit管理対象外です。KanjiVGとTomoeをSHAで固定し、配布許諾に従って取得します。[出典とライセンス](docs/THIRD_PARTY.md)
 
 ## 処理
 1. 二値化、細線化、交差・枝・端点から骨格グラフを作る。
@@ -32,3 +32,15 @@ python benchmark_independent.py
 Tomoeの独立した順序付き座標データを80字ラスタ化し、32字の開発セットと48字の未調整評価セットに分離。KanjiVG由来の合成データでない一方、実際の写真や時間付きタブレットログではありません。詳細は [検証結果](reports/independent_evaluation.json) を参照。
 
 Gitには展開したソースと検証結果を保存し、圧縮ファイルや名称の日付・リビジョンは使用しません。履歴はGitコミットで管理します。
+
+## ディレクトリ構成
+
+- `src/handstroke/` 実装パッケージ（文字認識・候補生成・運筆復元）
+- `scripts/` 辞書取得・再現検証の入口
+- `tests/` 自動テスト
+- `reports/` 検証結果・条件
+- `docs/` データ出典・ライセンス
+- ルート：README、依存・パッケージ設定のみ。
+
+## 実手書き画像で追加検証
+紙の手書きスキャン100字で1位35・上位10位68、実ペンで書いた漢字動画の画像36字で1位32・上位10位35。文字と辞書画数の同時一致はそれぞれ27、20。連続紙面ではなく実画像を並べた6字行の自動分割は7字に誤分割。結果を隠さず、次工程は仮名認識・文字分割に重点を置きます。[実画像評価](docs/REAL_IMAGE_TEST.md)
