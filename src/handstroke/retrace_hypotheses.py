@@ -8,6 +8,7 @@ from collections import Counter
 from scipy.optimize import linear_sum_assignment
 from .jpstroke import stroke_points,load_templates
 from scipy.spatial import cKDTree
+from .glyph_budget import WorkBudget,DEFAULT_GLYPH_LIMITS,GlyphReview,review_result,coverage_report,attach_source_coordinates
 
 def edgekey(a,b):return tuple(sorted((a,b)))
 
@@ -53,60 +54,78 @@ def coverage(g,paths):
                 unique_ink_length_px=sum(edge_lengths(g)[e] for e in cnt),
                 max_edge_visits=max(cnt.values(),default=0))
 
-def expansions(g,paths,groups,history,max_ratio=.5):
+def expansions(g,paths,groups,history,max_ratio=.5,work=None):
     # Attach an entire existing path to one junction along another path.
     # A branch whose other end is closed returns by reversal. A closed loop
     # traverses once if its two endpoints lie in the same core.
     # An unrelated component or physical gap is never bridged.
     prev_cost=coverage(g,paths);unique=max(prev_cost['unique_ink_length_px'],1.)
     out=[]
+    # Index eligible endpoints once. The iteration order remains old j,rev
+    # order for every main; index only skips pairs for which old spots=[].
+    eligible_by_core={}
+    for j,other in enumerate(paths):
+        if len(other)<2:continue
+        for rev in (False,True):
+            branch=other[::-1] if rev else other
+            start,end=branch[0],branch[-1];core=g.core_of.get(start)
+            if core is None:continue
+            closed=(g.core_of.get(end)==core)
+            if not closed and len(g.adj[end])!=1:continue
+            eligible_by_core.setdefault(core,[]).append((j,rev,branch,start,end,core,closed))
+    total_nodes=sum(map(len,paths))
     for i,main in enumerate(paths):
         if len(main)<3:continue
-        for j,other in enumerate(paths):
-            if i==j or len(other)<2:continue
-            for rev in (False,True):
-                branch=other[::-1] if rev else other
-                start,end=branch[0],branch[-1];core=g.core_of.get(start)
-                if core is None:continue
-                # Restrict out/back to actual digitized junction traversal, or
-                # a return to that same junction core. Avoid duplicating long walks.
-                # On a terminal spur the far endpoint must really be a terminal.
-                closed=(g.core_of.get(end)==core)
-                if not closed and len(g.adj[end])!=1:continue
-                spots=[k for k in range(1,len(main)-1) if g.core_of.get(main[k])==core]
-                if not spots:continue
-                for k in spots:
-                    conn=core_path(g,main[k],start)
-                    if conn is None:continue
-                    if closed:
-                        ret=core_path(g,end,main[k])
-                        if ret is None:continue
-                        detour=conn+branch[1:]+ret[1:]
-                    else:
-                        leg=conn+branch[1:];detour=leg+leg[-2::-1]
-                    if len(detour)<3:continue
-                    added=walk_len(g,detour)-walk_len(g,branch)
-                    if added>max_ratio*unique+1e-9:continue
-                    combined=main[:k]+detour+main[k+1:]
-                    newpaths=[p for n,p in enumerate(paths) if n!=j]
-                    ii=i-(j<i);newpaths[ii]=combined
-                    newgroups=[p[:] for n,p in enumerate(groups) if n!=j]
-                    newgroups[ii]=sorted(groups[i]+groups[j])
-                    cov=coverage(g,newpaths)
-                    if cov['max_edge_visits']>3 or cov['traversal_length_px']-cov['unique_ink_length_px']>.8*unique:continue
-                    ratio=max(0.,added)/unique
-                    # Topology choice is a prior, not evidence of actual pen lifting.
-                    # Small detours preferred; allow alternate penalty comparisons.
-                    rec=dict(junction=int(core),main_path_original_groups=groups[i],branch_original_groups=groups[j],
-                             anchor_px=g.p[main[k]].tolist(),branch_start_px=g.p[start].tolist(),branch_end_px=g.p[end].tolist(),
-                             kind='closed_loop' if closed else 'out_and_back',
-                             added_traversal_px=added,extra_fraction=ratio)
-                    out.append((newpaths,newgroups,history+[rec],.08+.35*ratio))
+        by_core={}
+        for k in range(1,len(main)-1):
+            core=g.core_of.get(main[k])
+            if core is not None:by_core.setdefault(core,[]).append(k)
+        if not by_core:continue
+        eligible=sorted((q for core in by_core for q in eligible_by_core.get(core,())),key=lambda q:(q[0],q[1]))
+        for j,rev,branch,start,end,core,closed in eligible:
+            if i==j:continue
+            spots=by_core[core]
+            for k in spots:
+                if work is not None:
+                    work.tick('retrace_expansion','retrace_anchor_attempts')
+                    # Charge an entire traversal before candidate construction
+                    # and repeated coverage/length/canonical computations.
+                    work.tick('retrace_expansion','retrace_node_work',4*(total_nodes+2*len(branch)))
+                conn=core_path(g,main[k],start)
+                if conn is None:continue
+                if closed:
+                    ret=core_path(g,end,main[k])
+                    if ret is None:continue
+                    detour=conn+branch[1:]+ret[1:]
+                else:
+                    leg=conn+branch[1:];detour=leg+leg[-2::-1]
+                if len(detour)<3:continue
+                added=walk_len(g,detour)-walk_len(g,branch)
+                if added>max_ratio*unique+1e-9:continue
+                if work is not None:
+                    work.tick('retrace_expansion','retrace_materialized_nodes',total_nodes+len(detour))
+                combined=main[:k]+detour+main[k+1:]
+                newpaths=[p for n,p in enumerate(paths) if n!=j]
+                ii=i-(j<i);newpaths[ii]=combined
+                newgroups=[p[:] for n,p in enumerate(groups) if n!=j]
+                newgroups[ii]=sorted(groups[i]+groups[j])
+                cov=coverage(g,newpaths)
+                if cov['max_edge_visits']>3 or cov['traversal_length_px']-cov['unique_ink_length_px']>.8*unique:continue
+                ratio=max(0.,added)/unique
+                # Topology choice is a prior, not evidence of actual pen lifting.
+                # Small detours preferred; allow alternate penalty comparisons.
+                rec=dict(junction=int(core),main_path_original_groups=groups[i],branch_original_groups=groups[j],
+                         anchor_px=g.p[main[k]].tolist(),branch_start_px=g.p[start].tolist(),branch_end_px=g.p[end].tolist(),
+                         kind='closed_loop' if closed else 'out_and_back',
+                         added_traversal_px=added,extra_fraction=ratio)
+                if work is not None:work.tick('retrace_expansion','retrace_generated')
+                out.append((newpaths,newgroups,history+[rec],.08+.35*ratio))
     return out
 
 class RetraceGraph(JunctionGraph):
-    def candidates(self,budget=12,retrace_budget=8,max_detours=2):
-        orig,local=super().candidates(budget)
+    def candidates(self,budget=12,retrace_budget=8,max_detours=2,work=None):
+        t0=time.perf_counter();orig,local=super().candidates(budget)
+        t1=time.perf_counter();self.candidate_timing_ms={'base_junction':(t1-t0)*1000,'retrace_expansion':0.}
         if retrace_budget<=0:return orig,local
         pool=[];known={canonical_walk(paths_to_nodes(self,h['paths'])) for h in orig}
         for h in orig:
@@ -119,7 +138,7 @@ class RetraceGraph(JunctionGraph):
             for step in range(max_detours):
                 nxt=[]
                 for paths,groups,hist,prior in frontier:
-                    for pp,gg,hh,extra in expansions(self,paths,groups,hist):
+                    for pp,gg,hh,extra in expansions(self,paths,groups,hist,work=work):
                         key=canonical_walk(pp)
                         if key in known:continue
                         known.add(key);pen=prior+extra
@@ -151,6 +170,7 @@ class RetraceGraph(JunctionGraph):
             chosen.append(r)
         for i,r in enumerate(chosen):
             r['id']=f'r{i}';r['enumerated_before_budget']=len(pool)
+        self.candidate_timing_ms["retrace_expansion"]=(time.perf_counter()-t1)*1000
         return orig+chosen,local
 
 def traversal_vectors(paths):
@@ -231,13 +251,24 @@ def order_trajectory(g,paths,char,archive,offset=(0,0),vmax=140.):
     return dict(status='provisional_dictionary_order',ordered_vectors=traversal_vectors([paths[which[j]][::-1] if rev[which[j],j] else paths[which[j]] for j in range(n)]),mean_normalized_residual=float(cost[ii,jj].mean()),direction_costs=allcost,estimated_only=True,strokes=strokes)
 
 class RetraceIndex:
-    def __init__(self,combined):
-        self.combined=combined;self.idx=combined.idx;self.cache={}
+    def __init__(self,combined,limits=DEFAULT_GLYPH_LIMITS):
+        self.combined=combined;self.idx=combined.idx;self.cache={};self.limits=limits
     def query(self,mask,budget=12,shortlist=128,per_hypothesis=40,k=10,retrace_budget=8):
-        t=time.perf_counter();g=RetraceGraph(mask);g.input_mask=mask;hs,local=g.candidates(budget,retrace_budget)
+        t=time.perf_counter();work=WorkBudget(self.limits)
+        work.preflight(mask)
+        work.check('configuration','hypotheses',budget+retrace_budget+1)
+        work.check('configuration','shortlist',shortlist)
+        work.check('configuration','per_hypothesis',per_hypothesis)
+        work.check('configuration','returned_k',k)
+        g=RetraceGraph(mask);g.input_mask=mask;work.graph(g);tg=time.perf_counter()
+        hs,local=g.candidates(budget,retrace_budget,work=work);tc=time.perf_counter()
         # Exact v0.2 baseline as fallback. Denote independent baseline topology.
         base=image_vectors(mask);vlist=[base]+[h['ink_vectors'] if 'ink_vectors' in h else vectors(h['paths']) for h in hs]
         ids=['v02']+[h['id'] for h in hs];costs=[0.]+[h['geometry_cost'] for h in hs]
+        for v in vlist:
+            npts=int(np.maximum(1,np.ceil(np.maximum(v[:,4],np.linalg.norm(v[:,2:4],axis=1))/.055).astype(int)).sum())
+            work.check('vectorization','query_sample_points',npts)
+            work.tick('vectorization','total_query_sample_points',npts)
         f=np.stack([embedding(v) for v in vlist]);a=np.stack([embedding(separate(v)) for v in vlist])
         t1=time.perf_counter()
         sim=(.6*(f@self.idx.features.T)+.4*(a@self.combined.features.T)).reshape(len(vlist),-1,2)
@@ -255,7 +286,7 @@ class RetraceIndex:
                 for j in (0,1):
                     key=(int(i),j)
                     if key not in self.cache:self.cache[key]=labeled_points(self.idx.get(i,j))
-                    pb=self.cache[key];d=cdist(pa[0],pb[0])
+                    pb=self.cache[key];work.tick('score_rerank','score_cells',len(pa[0])*len(pb[0]));d=cdist(pa[0],pb[0])
                     fine=.5*(pa[1]@d.min(1)+pb[1]@d.min(0))
                     geom=.75*(1-float(sim[h,i,j]))+.25*min(fine/.35,1.)
                     grouping=group_cost(pa,pb,d)
@@ -268,7 +299,7 @@ class RetraceIndex:
                 if rec['char'] not in byscore or total<byscore[rec['char']]['score']:byscore[rec['char']]=rec
             scores.sort(key=lambda d:(d['score'],d['char']))
             ranks.append(dict(id=ids[h],geometry_cost=float(geo),vectors=v.tolist(),top=scores[:k],dictionary_candidates=len(cand)))
-        result=sorted(byscore.values(),key=lambda d:(d['score'],d['char']))[:k]
+        result=sorted(byscore.values(),key=lambda d:(d['score'],d['char']))[:k];ts=time.perf_counter()
         for h,r in zip(hs,ranks[1:]):
             r.update(choices=h['choices'],paths_px=[p.tolist() for p in h['paths']],traversal_vectors=traversal_vectors(h['paths']) if h.get('retraces') else None,path_arc_ids=h['arc_ids'],coverage=h['coverage'],retraces=h.get('retraces',[]),retrace_prior=h.get('retrace_prior',0.),base_hypothesis=h.get('base_hypothesis'),enumerated_before_budget=h.get('enumerated_before_budget'))
         # Every local option carries geometric score; if a whole-word
@@ -292,16 +323,23 @@ class RetraceIndex:
                 trajectory_ranking.append(dict(hypothesis=h['id'],char=ch,character_score=rec['score'],
                       dictionary_strokes=reference_count,observed_paths=len(h['paths_px']),stroke_count_cost=cost,trajectory_score=v,retraces=h['retraces']))
         trajectory_ranking.sort(key=lambda x:(x['trajectory_score'],x['hypothesis']))
-        return dict(candidates=result,hypotheses=ranks,ranked_hypotheses=ranked_hypotheses,trajectory_ranking=trajectory_ranking,junctions=local,union_size=len(union),union_chars=[self.idx.chars[i] for i in sorted(union)],timing_ms=dict(graph_vectors=(t1-t)*1000,coarse=(t2-t1)*1000,rerank=(time.perf_counter()-t2)*1000))
+        return dict(candidates=result,hypotheses=ranks,ranked_hypotheses=ranked_hypotheses,trajectory_ranking=trajectory_ranking,junctions=local,union_size=len(union),union_chars=[self.idx.chars[i] for i in sorted(union)],timing_ms=dict(graph_vectors=(t1-t)*1000,graph=(tg-t)*1000,**g.candidate_timing_ms,vectorization=(t1-tc)*1000,coarse=(t2-t1)*1000,score_rerank=(ts-t2)*1000,rerank=(time.perf_counter()-t2)*1000,export=(time.perf_counter()-ts)*1000),work_counters=work.counters,graph_stats=work.stats)
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--output',default='retrace_result.json');p.add_argument('--budget',type=int,default=12);p.add_argument('--retrace-budget',type=int,default=8);p.add_argument('--per-hypothesis',type=int,default=40);p.add_argument('--shortlist',type=int,default=128);p.add_argument('--top',type=int,default=10)
     a=p.parse_args()
     if a.budget<2 or a.retrace_budget<0 or min(a.per_hypothesis,a.shortlist,a.top)<1:p.error('invalid budget')
     idx=Index.build(a.archive,a.index);query=RetraceIndex(CombinedIndex(idx,a.aspect));im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
+    if isinstance(boxes,dict):boxes=boxes['boxes']
     results=[]
-    for box in segment(mask,boxes=boxes):
-        x,y,X,Y=box;m=mask[y:Y,x:X];r=query.query(m,a.budget,a.shortlist,a.per_hypothesis,a.top,a.retrace_budget)
+    for j,box in enumerate(segment(mask,boxes=boxes)):
+        x,y,X,Y=box;m=mask[y:Y,x:X]
+        try:r=query.query(m,a.budget,a.shortlist,a.per_hypothesis,a.top,a.retrace_budget)
+        except GlyphReview as e:
+            r=review_result(m,e);r['bbox_px']=box
+            if boxes is not None:r['requested_bbox_px']=boxes[j]
+            attach_source_coordinates(r,mask,[[1,0,0],[0,1,0]])
+            results.append(r);continue
         r['bbox_px']=box;r['path_px_to_image_offset']=[x-2,y-2]
         g=RetraceGraph(m);g.input_mask=m
         if r['trajectory_ranking']:
@@ -309,6 +347,8 @@ def main():
             hh=next(h for h in r['hypotheses'] if h['id']==chosen['hypothesis'])
             r['best_ordered_trajectory']=dict(hypothesis=hh['id'],**order_trajectory(g,[np.asarray(q) for q in hh['paths_px']],chosen['char'],a.archive,(x-2,y-2)))
         else:r['best_ordered_trajectory']={'status':'no_explicit_walk_for_top_character'}
+        if boxes is not None:r['requested_bbox_px']=boxes[j]
+        attach_source_coordinates(r,mask,[[1,0,0],[0,1,0]])
         results.append(r)
-    Path(a.output).write_text(json.dumps({'version':'0.4','glyphs':results,'warning':'Static ink does not determine pen order or pressure uniquely.'},ensure_ascii=False,indent=2))
+    Path(a.output).write_text(json.dumps({'version':'0.4','glyphs':results,'coverage':coverage_report(mask,results),'warning':'Static ink does not determine pen order or pressure uniquely.'},ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

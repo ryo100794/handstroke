@@ -16,6 +16,7 @@ from .combined_compare import CombinedIndex
 from .reconstruction import reconstruct_from_label
 from .segmentation import VectorScoreAdapter,segment_scored
 from .page_preprocess import clean_page,panel_line_bounds
+from .glyph_budget import GlyphReview,review_result,coverage_report,attach_source_coordinates
 S=48
 def normal_paths(paths,stretch=False):
     allp=np.concatenate(paths);lo=allp.min(0);hi=allp.max(0);span=hi-lo
@@ -113,19 +114,23 @@ def walk_rank(hypotheses,char,archive):
         out.append(dict(hypothesis=h['id'],char=char,score=score,shape_residual=residual,observed_paths=n,dictionary_strokes=m,matching=matched))
     return sorted(out,key=lambda r:(r['score'],r['hypothesis']))
 def query(v04,ink,mask,archive,weight=0.,precomputed=None):
-    old=v04.query(mask,k=50) if precomputed is None else precomputed
+    try:old=v04.query(mask,k=50) if precomputed is None else precomputed
+    except GlyphReview as e:return review_result(mask,e)
+    if old.get('status')=='review_budget':return old
     scores,dt=ink.query(mask,100)
     result=fuse(old['candidates'],scores,weight=weight,k=10)
     cr=walk_rank(old['hypotheses'],result[0]['char'],archive)
     return dict(candidates=result,vector_candidates=old['candidates'],ink_candidates=scores[:20],hypotheses=old['hypotheses'],junctions=old['junctions'],trajectory_ranking=cr,legacy_trajectory_ranking=old['trajectory_ranking'],timing_ms={**old['timing_ms'],'independent_ink':dt},pressure_is_relative_estimate=True,speed_and_time_are_synthetic=True)
 def main():
-    p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--ink-index',default='ink_index.npz');p.add_argument('--output',default='stroke_result.json');p.add_argument('--weight',type=float,default=0.);p.add_argument('--orientation',choices=['horizontal','vertical'],default='horizontal');p.add_argument('--segmentation',choices=['vector_dp','projection'],default='vector_dp');p.add_argument('--preprocess',choices=['none','frame','frame_deskew'],default='none',help='Conservative closed-panel cleanup; default off.')
+    p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--ink-index',default='ink_index.npz');p.add_argument('--output',default='stroke_result.json');p.add_argument('--weight',type=float,default=0.);p.add_argument('--orientation',choices=['horizontal','vertical'],default='horizontal');p.add_argument('--segmentation',choices=['vector_dp','projection'],default='vector_dp');p.add_argument('--preprocess',choices=['none','frame','frame_deskew'],default='none',help='Conservative closed-panel cleanup; default off.');p.add_argument('--polarity',choices=['auto','dark-ink','light-ink'],default='auto',help='Explicit source ink polarity; auto is unchanged.')
     a=p.parse_args();
     if a.boxes and a.preprocess!='none':p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect));ii=InkIndex(a.archive,idx.chars,a.ink_index)
-    im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
+    im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
     preprocessing={'method':'none','working_to_source':[[1.,0.,0.],[0.,1.,0.]]}
     if a.preprocess!='none':mask,preprocessing=clean_page(mask,deskew=a.preprocess=='frame_deskew')
+    preprocessing['input_polarity']=a.polarity
+    preprocessing['input_threshold']=threshold
     if isinstance(boxes,dict):boxes=boxes['boxes']
     results=[];adapter=VectorScoreAdapter(v)
     if boxes is None and a.segmentation=='vector_dp':
@@ -135,10 +140,25 @@ def main():
         actual,segmentation=segment_scored(mask,adapter,a.orientation,line_bounds=line_bounds)
     else:
         actual=segment(mask,orientation=a.orientation,boxes=boxes);segmentation=[]
-    for box in actual:
-        x,y,X,Y=box;m=mask[y:Y,x:X];r=query(v,ii,m,a.archive,a.weight,precomputed=adapter.query(m));r['bbox_px']=box;r['path_px_to_image_offset']=[x-2,y-2]
-        # Recognition is now fixed. No search hypothesis is consumed here.
-        r['best_ordered_trajectory']=reconstruct_from_label(m,r['candidates'][0]['char'],a.archive,(x,y))
+    for i,box in enumerate(actual):
+        x,y,X,Y=box;m=mask[y:Y,x:X]
+        decision=adapter.query(m)
+        if decision.get('status')=='review_budget':
+            # The adapter already guarded every DP/projection/explicit ROI.
+            # Do not perform independent ink lookup or reconstruction, and
+            # do not substitute a label for an unqueried region.
+            r=dict(decision);r['bbox_px']=box
+        else:
+            r=query(v,ii,m,a.archive,a.weight,precomputed=decision);r['bbox_px']=box;r['path_px_to_image_offset']=[x-2,y-2]
+            # Recognition is now fixed. No search hypothesis is consumed here.
+            t=time.perf_counter()
+            r['best_ordered_trajectory']=reconstruct_from_label(m,r['candidates'][0]['char'],a.archive,(x,y))
+            r['timing_ms']['reconstruction']=(time.perf_counter()-t)*1000
+            r['status']='candidate_ranked'
+            r['work_counters']=decision.get('work_counters',{})
+            r['graph_stats']=decision.get('graph_stats',{})
+        if boxes is not None:r['requested_bbox_px']=boxes[i]
+        attach_source_coordinates(r,source_mask,preprocessing['working_to_source'])
         results.append(r)
-    Path(a.output).write_text(json.dumps(dict(version='0.7',glyphs=results,preprocessing=preprocessing,segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
+    Path(a.output).write_text(json.dumps(dict(version='0.7',glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

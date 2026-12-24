@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import numpy as np
 from .jpstroke import runs,bounding
+from .glyph_budget import GlyphReview,review_result
 @dataclass(frozen=True)
 class SegmentationConfig:
     max_gap_ratio: float=.60
@@ -29,10 +30,13 @@ class VectorScoreAdapter:
     def query(self,mask):
         key=self.key(mask)
         if key not in self.cache:
-            self.cache[key]=self.recognizer.query(mask,k=50)
+            try:self.cache[key]=self.recognizer.query(mask,k=50)
+            except GlyphReview as e:self.cache[key]=review_result(mask,e)
         return self.cache[key]
     def __call__(self,mask):
         r=self.query(mask)
+        if r.get('status')=='review_budget':
+            d=r['review'];raise GlyphReview(d['stage'],d['reason'],d['observed'],d['limit'],d['graph_stats'],d['work_counters'])
         if not r['candidates']:raise ValueError('no recognition candidates for segmentation group')
         c=r['candidates'][0]
         return float(c['score']),c['char']
@@ -65,7 +69,7 @@ def segment_scored(mask,scorer,orientation='horizontal',config=SegmentationConfi
         def box(i,j):
             u,v=rr[i][0],rr[j][1]
             return bounding(mask,(u,l0,v,l1) if orientation=='horizontal' else (l0,u,l1,v))
-        dp=[[] for _ in range(n+1)];dp[0]=[(0.,(),())]
+        dp=[[] for _ in range(n+1)];dp[0]=[(0,0.,(),())]
         groups=[]
         for i in range(n):
             if not dp[i]:continue
@@ -73,18 +77,30 @@ def segment_scored(mask,scorer,orientation='horizontal',config=SegmentationConfi
                 if j>i and (rr[j][0]-rr[j-1][1]>h*config.max_gap_ratio or rr[j][1]-rr[i][0]>h*config.max_width_ratio):break
                 b=box(i,j)
                 if b is None:continue
-                x,y,X,Y=b; sc,label=scorer(mask[y:Y,x:X])
-                if not np.isfinite(sc) or sc<0:raise ValueError('recognizer returned invalid score')
-                gaps=sum((rr[k][0]-rr[k-1][1])/max(1,h) for k in range(i+1,j+1))
-                cost=(j-i+1)*float(sc)+config.character_prior+config.gap_penalty*gaps
-                g=dict(start=i,stop=j+1,bbox_px=b,label=label,recognition_score=float(sc),cost=cost)
-                groups.append(g)
-                for total,bb,labels in dp[i]:
-                    dp[j+1].append((total+cost,bb+(b,),labels+(label,)))
-                dp[j+1].sort(key=lambda k:(k[0],k[1],k[2]))
+                x,y,X,Y=b;m=mask[y:Y,x:X]
+                try:sc,label=scorer(m);failure=None
+                except GlyphReview as err:sc=label=None;failure=err.details
+                if failure is not None:
+                    # An unresolved singleton must remain in the partition.
+                    # An unsafe merge is only a diagnostic alternative, never
+                    # converted into a recognized character or guessed score.
+                    mass=int(m.sum())
+                    groups.append(dict(start=i,stop=j+1,bbox_px=b,label=None,recognition_score=None,
+                                       cost=None,status='review_budget',review=failure,review_ink_pixels=mass))
+                    if j>i:continue
+                    cost=0. # no score exists; primary objective is review ink.
+                else:
+                    if not np.isfinite(sc) or sc<0:raise ValueError('recognizer returned invalid score')
+                    gaps=sum((rr[k][0]-rr[k-1][1])/max(1,h) for k in range(i+1,j+1))
+                    cost=(j-i+1)*float(sc)+config.character_prior+config.gap_penalty*gaps
+                    mass=0
+                    groups.append(dict(start=i,stop=j+1,bbox_px=b,label=label,recognition_score=float(sc),cost=cost))
+                for reviewed,total,bb,labels in dp[i]:
+                    dp[j+1].append((reviewed+mass,total+cost,bb+(b,),labels+(label,)))
+                dp[j+1].sort(key=lambda k:(k[0],k[1],k[2],tuple(v or '' for v in k[3])))
                 dp[j+1]=dp[j+1][:config.keep]
         if not dp[n]:raise ValueError('no valid segmentation; use explicit boxes')
-        choices=[dict(cost=float(c),boxes=list(b),labels=list(labels)) for c,b,labels in dp[n]]
+        choices=[dict(cost=float(c),boxes=list(b),labels=list(labels),review_ink_pixels=int(rev)) for rev,c,b,labels in dp[n]]
         best.extend(choices[0]['boxes'])
-        diagnostics.append(dict(line_bounds=[l0,l1],primitive_intervals=rr,projection_baseline=[box(i,i) for i in range(n)],groups=groups,alternatives=choices,score_gap=choices[1]['cost']-choices[0]['cost'] if len(choices)>1 else None))
+        diagnostics.append(dict(line_bounds=[l0,l1],primitive_intervals=rr,projection_baseline=[box(i,i) for i in range(n)],groups=groups,alternatives=choices,score_gap=choices[1]['cost']-choices[0]['cost'] if len(choices)>1 and choices[0]['review_ink_pixels']==choices[1]['review_ink_pixels'] else None))
     return best,diagnostics

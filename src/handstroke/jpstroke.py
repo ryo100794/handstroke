@@ -136,13 +136,16 @@ def otsu(gray):
     s=np.divide(numer,q*(q[-1]-q),out=np.zeros(256),where=(q>0)&(q<q[-1]))
     return int(s.argmax())
 
-def read_mask(path,threshold=None,invert=False,min_area=3):
+def read_mask(path,threshold=None,invert=False,min_area=3,polarity='auto'):
     im=ImageOps.exif_transpose(Image.open(path)).convert('RGBA')
     bg=Image.new('RGBA',im.size,'white');bg.alpha_composite(im)
     gray=np.asarray(bg.convert('L'))
     # Detect background polarity at perimeter, explicit invert overrides.
     dark_bg=np.median(np.r_[gray[0],gray[-1],gray[:,0],gray[:,-1]])<128
-    if dark_bg != bool(invert):gray=255-gray
+    if polarity not in ('auto','dark-ink','light-ink'):raise ValueError('invalid input polarity')
+    if polarity!='auto' and invert:raise ValueError('explicit polarity and invert cannot both be specified')
+    flip=(dark_bg != bool(invert)) if polarity=='auto' else polarity=='light-ink'
+    if flip:gray=255-gray
     t=otsu(gray) if threshold is None else int(threshold)
     mask=gray<=t
     labels,count=ndi.label(mask,structure=np.ones((3,3),int))

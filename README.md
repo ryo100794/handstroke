@@ -106,3 +106,22 @@ coordinates; map `[x,y,1]` back to original image coordinates using
 is used only on eligible, near-uniformly tilted detected frames; exact
 original raster continuity at a frame contact is not guaranteed. See
 `docs/page_preprocessing.md` for limitations and independent test results.
+
+### Bounded review for unresolved page/character candidates
+
+All three production CLI segmentation modes (vector_dp, projection,
+explicit --boxes) now share a per-ROI computational guard. Oversized or
+over-complex candidate regions produce status: review_budget, an empty
+candidate list, the stage and limit that was exceeded, and the observed
+packed mask with a shape-bound digest. No invented character is substituted.
+The review box remains in the output and is excluded from "query completed"
+ink coverage. Source-space bounding coordinates and review-mask evidence
+are also supplied; deskewed source and working masks are distinguished.
+
+For a gray/dark historical paper scanned with still darker brush ink, the
+automatic polarity inference may refuse the input. Explicit
+--polarity dark-ink or --polarity light-ink selects the sign without
+using recognition labels. The default auto is unchanged.
+
+See docs/glyph_review_budget.md for computational limits/metadata and
+reports/glyph_review_benchmark.md for real brush and regression evidence.
