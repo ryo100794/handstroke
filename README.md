@@ -83,3 +83,26 @@ separately; ordered and order-free shape scores are distinct.
 投影区間の隣接結合候補を同じベクトル検索で採点し、区間数で正規化した比較と小さい境界事前項でDPを解く。辞書の画順はここでは使用しない。
 既報の6字行（開発）では5/6→6/6境界一致。未使用の紙スキャン30字を6行に配置した別評価では、完全一致ボックス22→27、過分割8→2、誤結合0→1、全境界一致0→4行。文字判定とは別であり、重なりのない独立スキャンを並べた行であって自然な連続筆記ではない。狭い実字間では誤結合が残る。JSONに投影結果、候補ラベル、採点と上位2分割を出す。必要なら `--segmentation projection` または明示ボックスで選択できる。
 [再現スクリプト](scripts/benchmark_segmentation.py) ・ [固定評価](reports/segmentation_evaluation.json)。
+
+### Optional brush-page cleanup (comparison feature)
+
+For scanned brush-kaisho teaching pages with a closed printed frame, use
+`--preprocess frame` or `--preprocess frame_deskew`. Default `none` retains the
+old behavior. The option is incompatible with explicit source-image boxes.
+Only large enclosed background cavities, robust geometric edge fits, and
+multiline ink evidence permit cleanup; unframed or uncertain pages are left
+unchanged. Frame-connected ink is preserved on the interior side, but actual
+overlap at the frame contact is inherently ambiguous and flagged. Compact
+ancillary ink outside the frame is retained, not silently discarded.
+Low-ink projection valleys can propose separate text lines after accepted
+cleanup; original no-cut alternatives and observed crossing evidence are
+reported in `preprocessing.line_partition`. No observed ink is discarded by
+the line bounds, and no recognition candidate or dictionary order is used to
+select a line cut.
+
+With `frame_deskew`, all output boxes, paths and offsets are in working-image
+coordinates; map `[x,y,1]` back to original image coordinates using
+`preprocessing.working_to_source` (2×3 matrix). Nearest-neighbor rasterization
+is used only on eligible, near-uniformly tilted detected frames; exact
+original raster continuity at a frame contact is not guaranteed. See
+`docs/page_preprocessing.md` for limitations and independent test results.

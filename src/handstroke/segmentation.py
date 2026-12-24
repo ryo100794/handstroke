@@ -37,7 +37,7 @@ class VectorScoreAdapter:
         c=r['candidates'][0]
         return float(c['score']),c['char']
 
-def segment_scored(mask,scorer,orientation='horizontal',config=SegmentationConfig()):
+def segment_scored(mask,scorer,orientation='horizontal',config=SegmentationConfig(),line_bounds=None):
     """Return best boxes and per-line ranked alternatives.
 
     Cost = piece_count × best recognition distance + character prior +
@@ -49,7 +49,13 @@ def segment_scored(mask,scorer,orientation='horizontal',config=SegmentationConfi
     if orientation not in ('horizontal','vertical'):raise ValueError('invalid orientation')
     if config.keep<1 or config.max_pieces<1:raise ValueError('invalid config')
     a=np.asarray(mask,bool) if orientation=='horizontal' else np.asarray(mask,bool).T
-    lines=runs(a.any(1),max_gap=max(2,round(.012*min(a.shape))))
+    lines=runs(a.any(1),max_gap=max(2,round(.012*min(a.shape)))) if line_bounds is None else list(line_bounds)
+    if line_bounds is not None:
+        cover=np.zeros(a.shape[0],bool);end=0
+        for lo,hi in lines:
+            if not (end<=lo<hi<=len(cover)):raise ValueError('invalid ordered line bounds')
+            cover[lo:hi]=True;end=hi
+        if np.any(a[~cover]):raise ValueError('line bounds discard observed ink')
     if orientation=='vertical':lines=list(reversed(lines))
     best=[];diagnostics=[]
     for l0,l1 in lines:
