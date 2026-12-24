@@ -146,10 +146,14 @@ def reconstruct_from_label(mask, character, archive, offset=(0,0),
                             reused_edge_fraction=round(repeat/max(1,count),5),
                             path_length_px=round(arc if parts else 0.,5)))
         time+=.08
+    from .residual_trace import trace_remaining, vanished_ink_components
+    unassigned,evidence=trace_remaining(p,rows,cols,used,edge_use,edt,(offset[0]-1,offset[1]-1),ref)
+    vanished=vanished_ink_components(roi,sk,(offset[0]-1,offset[1]-1))
     cov=float(np.mean(used>0))
     status='provisional' if cov>=.7 and all(s['status']=='provisional' for s in strokes) else 'review'
     return dict(character=character,method='fixed_label_original_skeleton',
                 status=status,strokes=strokes,dictionary_strokes=len(strokes),
+                unassigned_paths=unassigned,unassigned_ink_components=vanished,geometry_evidence=evidence,
                 supported_strokes=sum(bool(s['fragments']) for s in strokes),
                 skeleton_coverage=round(cov,5),skeleton_pixel_count=len(p),
                 skeleton_used_pixel_count=int(np.count_nonzero(used)),
