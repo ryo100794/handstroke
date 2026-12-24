@@ -26,6 +26,9 @@ class GlyphLimits:
     query_sample_points: int=1_500
     total_query_sample_points: int=30_000
     score_cells: int=180_000_000
+    geometry_vectors: int=128
+    geometry_pair_cells: int=18_000_000
+    geometry_assignment_cube: int=1_800_000_000
     # Dictionary reranking and beam config can otherwise be increased without
     # limit by a diagnostic CLI; default values are far inside these ceilings.
     shortlist: int=512

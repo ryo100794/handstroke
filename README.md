@@ -125,3 +125,13 @@ using recognition labels. The default auto is unchanged.
 
 See docs/glyph_review_budget.md for computational limits/metadata and
 reports/glyph_review_benchmark.md for real brush and regression evidence.
+
+### Experimental vector geometry scoring
+
+`handstroke image.png --scoring geometry_coalesced` compares long-axis
+angle, absolute and relative position, lengths, and crossing/contact of
+virtual collinear supports. `geometry_isolated` additionally weighs the
+position of detached short marks. The default remains `legacy`.
+See [the scoring design](docs/spatial_scoring.md) and
+[benchmark](reports/spatial_scoring_benchmark.md). Stroke-order and
+pressure/speed inference remain separate.

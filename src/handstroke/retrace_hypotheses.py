@@ -251,8 +251,10 @@ def order_trajectory(g,paths,char,archive,offset=(0,0),vmax=140.):
     return dict(status='provisional_dictionary_order',ordered_vectors=traversal_vectors([paths[which[j]][::-1] if rev[which[j],j] else paths[which[j]] for j in range(n)]),mean_normalized_residual=float(cost[ii,jj].mean()),direction_costs=allcost,estimated_only=True,strokes=strokes)
 
 class RetraceIndex:
-    def __init__(self,combined,limits=DEFAULT_GLYPH_LIMITS):
-        self.combined=combined;self.idx=combined.idx;self.cache={};self.limits=limits
+    def __init__(self,combined,limits=DEFAULT_GLYPH_LIMITS,scoring="legacy"):
+        from .spatial_geometry import PROFILES
+        if scoring not in PROFILES: raise ValueError(f"unknown scoring profile {scoring}")
+        self.combined=combined;self.idx=combined.idx;self.cache={};self.limits=limits;self.scoring=scoring;self.shape_cache={};self.shape_cache_bytes=0
     def query(self,mask,budget=12,shortlist=128,per_hypothesis=40,k=10,retrace_budget=8):
         t=time.perf_counter();work=WorkBudget(self.limits)
         work.preflight(mask)
@@ -277,6 +279,16 @@ class RetraceIndex:
         # Keep exact v0.2 shortlist and add new hypothesis candidate sets.
         ranks=[];byscore={};base_scores=[];union=set()
         ppts=[labeled_points(v) for v in vlist]
+        from .spatial_geometry import PROFILES,prepare,compare,coalesce,isolated_penalty
+        profile=PROFILES[self.scoring]
+        geometry=self.scoring!="legacy"
+        merge=self.scoring in ("geometry_coalesced","geometry_isolated")
+        shapes=[]
+        if geometry:
+            for v in vlist:
+                work.check("geometry_setup","geometry_vectors",len(v));work.tick("geometry_setup","geometry_pair_cells",len(v)**2)
+                if merge:work.tick("geometry_setup","geometry_assignment_cube",len(v)**3)
+                shapes.append(prepare(coalesce(v) if merge else v))
         for h,(v,pa,geo) in enumerate(zip(vlist,ppts,costs)):
             n=min(shortlist if h==0 else per_hypothesis,len(self.idx.chars))
             cand=np.argpartition(-bests[h],n-1)[:n]
@@ -289,12 +301,35 @@ class RetraceIndex:
                     pb=self.cache[key];work.tick('score_rerank','score_cells',len(pa[0])*len(pb[0]));d=cdist(pa[0],pb[0])
                     fine=.5*(pa[1]@d.min(1)+pb[1]@d.min(0))
                     geom=.75*(1-float(sim[h,i,j]))+.25*min(fine/.35,1.)
+                    comp=None
+                    if geometry:
+                        tv=self.idx.get(i,j);m,n=len(v),len(tv)
+                        work.check("geometry_rerank","geometry_vectors",n)
+                        work.tick("geometry_rerank","geometry_pair_cells",m*n+m*m+n*n)
+                        work.tick("geometry_rerank","geometry_assignment_cube",(m+n)**3)
+                        # Count the worst-case support fusion work even on a cache hit,
+                        # so review decisions do not depend on preceding glyphs.
+                        if merge:work.tick("geometry_rerank","geometry_assignment_cube",n**3)
+                        if key not in self.shape_cache:
+                            shape=prepare(coalesce(tv) if merge else tv)
+                            size=sum(a.nbytes for a in vars(shape).values())
+                            while self.shape_cache and self.shape_cache_bytes+size>32*1024*1024:
+                                _,old_size=self.shape_cache.pop(next(iter(self.shape_cache)))
+                                self.shape_cache_bytes-=old_size
+                            self.shape_cache[key]=(shape,size);self.shape_cache_bytes+=size
+                        shape=self.shape_cache[key][0]
+                        lc,rc=compare(shapes[h],shape)
+                        geom=profile[0]*(1-float(sim[h,i,j]))+profile[1]*min(fine/.35,1.)+profile[2]*lc+profile[3]*rc
+                        comp=dict(local=float(lc),relative=float(rc),cosine=float(sim[h,i,j]),point_distance=float(fine))
+                        if self.scoring=="geometry_isolated":
+                            isolated=isolated_penalty(shapes[h],shape);geom+=.05*isolated;comp["isolated"]=float(isolated)
                     grouping=group_cost(pa,pb,d)
                     # A small grouping prior, because ink cannot prove pen strokes.
                     total=geom + .025*grouping + .025*geo
-                    variants.append((total,geom,grouping,j))
-                total,geom,grp,j=min(variants)
+                    variants.append((total,geom,grouping,j,comp))
+                total,geom,grp,j,comp=min(variants,key=lambda a:a[:4])
                 rec=dict(char=self.idx.chars[i],score=float(total),dictionary_score=float(geom),grouping_cost=float(grp),geometry_cost=float(geo),variant=int(j),hypothesis=ids[h])
+                if comp is not None:rec['spatial_geometry']=comp
                 scores.append(rec)
                 if rec['char'] not in byscore or total<byscore[rec['char']]['score']:byscore[rec['char']]=rec
             scores.sort(key=lambda d:(d['score'],d['char']))
@@ -323,13 +358,13 @@ class RetraceIndex:
                 trajectory_ranking.append(dict(hypothesis=h['id'],char=ch,character_score=rec['score'],
                       dictionary_strokes=reference_count,observed_paths=len(h['paths_px']),stroke_count_cost=cost,trajectory_score=v,retraces=h['retraces']))
         trajectory_ranking.sort(key=lambda x:(x['trajectory_score'],x['hypothesis']))
-        return dict(candidates=result,hypotheses=ranks,ranked_hypotheses=ranked_hypotheses,trajectory_ranking=trajectory_ranking,junctions=local,union_size=len(union),union_chars=[self.idx.chars[i] for i in sorted(union)],timing_ms=dict(graph_vectors=(t1-t)*1000,graph=(tg-t)*1000,**g.candidate_timing_ms,vectorization=(t1-tc)*1000,coarse=(t2-t1)*1000,score_rerank=(ts-t2)*1000,rerank=(time.perf_counter()-t2)*1000,export=(time.perf_counter()-ts)*1000),work_counters=work.counters,graph_stats=work.stats)
+        return dict(scoring_profile=self.scoring,candidates=result,hypotheses=ranks,ranked_hypotheses=ranked_hypotheses,trajectory_ranking=trajectory_ranking,junctions=local,union_size=len(union),union_chars=[self.idx.chars[i] for i in sorted(union)],timing_ms=dict(graph_vectors=(t1-t)*1000,graph=(tg-t)*1000,**g.candidate_timing_ms,vectorization=(t1-tc)*1000,coarse=(t2-t1)*1000,score_rerank=(ts-t2)*1000,rerank=(time.perf_counter()-t2)*1000,export=(time.perf_counter()-ts)*1000),work_counters=work.counters,graph_stats=work.stats)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--output',default='retrace_result.json');p.add_argument('--budget',type=int,default=12);p.add_argument('--retrace-budget',type=int,default=8);p.add_argument('--per-hypothesis',type=int,default=40);p.add_argument('--shortlist',type=int,default=128);p.add_argument('--top',type=int,default=10)
+    p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--output',default='retrace_result.json');p.add_argument('--budget',type=int,default=12);p.add_argument('--retrace-budget',type=int,default=8);p.add_argument('--per-hypothesis',type=int,default=40);p.add_argument('--shortlist',type=int,default=128);p.add_argument('--top',type=int,default=10);p.add_argument('--scoring',choices=['legacy','geometry','geometry_strong','geometry_coalesced','geometry_isolated'],default='legacy')
     a=p.parse_args()
     if a.budget<2 or a.retrace_budget<0 or min(a.per_hypothesis,a.shortlist,a.top)<1:p.error('invalid budget')
-    idx=Index.build(a.archive,a.index);query=RetraceIndex(CombinedIndex(idx,a.aspect));im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
+    idx=Index.build(a.archive,a.index);query=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring);im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
     if isinstance(boxes,dict):boxes=boxes['boxes']
     results=[]
     for j,box in enumerate(segment(mask,boxes=boxes)):

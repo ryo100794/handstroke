@@ -123,9 +123,10 @@ def query(v04,ink,mask,archive,weight=0.,precomputed=None):
     return dict(candidates=result,vector_candidates=old['candidates'],ink_candidates=scores[:20],hypotheses=old['hypotheses'],junctions=old['junctions'],trajectory_ranking=cr,legacy_trajectory_ranking=old['trajectory_ranking'],timing_ms={**old['timing_ms'],'independent_ink':dt},pressure_is_relative_estimate=True,speed_and_time_are_synthetic=True)
 def main():
     p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--ink-index',default='ink_index.npz');p.add_argument('--output',default='stroke_result.json');p.add_argument('--weight',type=float,default=0.);p.add_argument('--orientation',choices=['horizontal','vertical'],default='horizontal');p.add_argument('--segmentation',choices=['vector_dp','projection'],default='vector_dp');p.add_argument('--preprocess',choices=['none','frame','frame_deskew'],default='none',help='Conservative closed-panel cleanup; default off.');p.add_argument('--polarity',choices=['auto','dark-ink','light-ink'],default='auto',help='Explicit source ink polarity; auto is unchanged.')
+    p.add_argument('--scoring',choices=['legacy','geometry','geometry_strong','geometry_coalesced','geometry_isolated'],default='legacy',help='Experimental order-independent geometry reranker.')
     a=p.parse_args();
     if a.boxes and a.preprocess!='none':p.error('--preprocess cannot be combined with explicit source boxes')
-    idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect));ii=InkIndex(a.archive,idx.chars,a.ink_index)
+    idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
     preprocessing={'method':'none','working_to_source':[[1.,0.,0.],[0.,1.,0.]]}
     if a.preprocess!='none':mask,preprocessing=clean_page(mask,deskew=a.preprocess=='frame_deskew')
@@ -160,5 +161,5 @@ def main():
         if boxes is not None:r['requested_bbox_px']=boxes[i]
         attach_source_coordinates(r,source_mask,preprocessing['working_to_source'])
         results.append(r)
-    Path(a.output).write_text(json.dumps(dict(version='0.7',glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
+    Path(a.output).write_text(json.dumps(dict(version='0.7',scoring_profile=a.scoring,glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
