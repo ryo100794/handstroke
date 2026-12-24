@@ -135,3 +135,9 @@ position of detached short marks. The default remains `legacy`.
 See [the scoring design](docs/spatial_scoring.md) and
 [benchmark](reports/spatial_scoring_benchmark.md). Stroke-order and
 pressure/speed inference remain separate.
+
+Experimental coarse retrieval modes:
+`--retrieval expanded|relational|diverse` and optional multiline
+`--preprocess column_border`. See [design](docs/coarse_retrieval.md)
+and [reconstructed benchmark](reports/coarse_retrieval_benchmark.md).
+Production defaults are unchanged.

@@ -251,12 +251,18 @@ def order_trajectory(g,paths,char,archive,offset=(0,0),vmax=140.):
     return dict(status='provisional_dictionary_order',ordered_vectors=traversal_vectors([paths[which[j]][::-1] if rev[which[j],j] else paths[which[j]] for j in range(n)]),mean_normalized_residual=float(cost[ii,jj].mean()),direction_costs=allcost,estimated_only=True,strokes=strokes)
 
 class RetraceIndex:
-    def __init__(self,combined,limits=DEFAULT_GLYPH_LIMITS,scoring="legacy"):
+    def __init__(self,combined,limits=DEFAULT_GLYPH_LIMITS,scoring="legacy",retrieval="legacy",geometry_index=None):
         from .spatial_geometry import PROFILES
         if scoring not in PROFILES: raise ValueError(f"unknown scoring profile {scoring}")
         self.combined=combined;self.idx=combined.idx;self.cache={};self.limits=limits;self.scoring=scoring;self.shape_cache={};self.shape_cache_bytes=0
+        if retrieval not in ("legacy","expanded","relational","diverse"):raise ValueError("unknown retrieval profile")
+        self.retrieval=retrieval
+        if retrieval in ("relational","diverse"):
+            from .coarse_geometry import GeometryIndex
+            self.coarse_index=GeometryIndex(self.idx,geometry_index)
     def query(self,mask,budget=12,shortlist=128,per_hypothesis=40,k=10,retrace_budget=8):
         t=time.perf_counter();work=WorkBudget(self.limits)
+        if self.retrieval in ("expanded","diverse"):shortlist*=2;per_hypothesis*=2
         work.preflight(mask)
         work.check('configuration','hypotheses',budget+retrace_budget+1)
         work.check('configuration','shortlist',shortlist)
@@ -274,7 +280,15 @@ class RetraceIndex:
         f=np.stack([embedding(v) for v in vlist]);a=np.stack([embedding(separate(v)) for v in vlist])
         t1=time.perf_counter()
         sim=(.6*(f@self.idx.features.T)+.4*(a@self.combined.features.T)).reshape(len(vlist),-1,2)
-        bests=sim.max(2);t2=time.perf_counter()
+        retrieval_sim=sim
+        if self.retrieval in ("relational","diverse"):
+            for v in vlist:
+                work.check("coarse_geometry","geometry_vectors",len(v))
+                work.tick("coarse_geometry","geometry_assignment_cube",len(v)**3)
+                work.tick("coarse_geometry","geometry_pair_cells",len(v)**2)
+            A,R=self.coarse_index.components(vlist)
+            retrieval_sim=.60*sim+.25*A+.15*R
+        bests=retrieval_sim.max(2);t2=time.perf_counter()
         # For every candidate use own shortlist, not baseline mask of letters.
         # Keep exact v0.2 shortlist and add new hypothesis candidate sets.
         ranks=[];byscore={};base_scores=[];union=set()
@@ -291,7 +305,10 @@ class RetraceIndex:
                 shapes.append(prepare(coalesce(v) if merge else v))
         for h,(v,pa,geo) in enumerate(zip(vlist,ppts,costs)):
             n=min(shortlist if h==0 else per_hypothesis,len(self.idx.chars))
-            cand=np.argpartition(-bests[h],n-1)[:n]
+            if self.retrieval=="diverse":
+                from .coarse_geometry import diverse_candidates
+                cand=diverse_candidates(sim[h].max(1),A[h].max(1),R[h].max(1),n)
+            else:cand=np.argpartition(-bests[h],n-1)[:n]
             union.update(map(int,cand));scores=[]
             for i in cand:
                 variants=[]
@@ -358,13 +375,14 @@ class RetraceIndex:
                 trajectory_ranking.append(dict(hypothesis=h['id'],char=ch,character_score=rec['score'],
                       dictionary_strokes=reference_count,observed_paths=len(h['paths_px']),stroke_count_cost=cost,trajectory_score=v,retraces=h['retraces']))
         trajectory_ranking.sort(key=lambda x:(x['trajectory_score'],x['hypothesis']))
-        return dict(scoring_profile=self.scoring,candidates=result,hypotheses=ranks,ranked_hypotheses=ranked_hypotheses,trajectory_ranking=trajectory_ranking,junctions=local,union_size=len(union),union_chars=[self.idx.chars[i] for i in sorted(union)],timing_ms=dict(graph_vectors=(t1-t)*1000,graph=(tg-t)*1000,**g.candidate_timing_ms,vectorization=(t1-tc)*1000,coarse=(t2-t1)*1000,score_rerank=(ts-t2)*1000,rerank=(time.perf_counter()-t2)*1000,export=(time.perf_counter()-ts)*1000),work_counters=work.counters,graph_stats=work.stats)
+        return dict(scoring_profile=self.scoring,retrieval_profile=self.retrieval,candidates=result,hypotheses=ranks,ranked_hypotheses=ranked_hypotheses,trajectory_ranking=trajectory_ranking,junctions=local,union_size=len(union),union_chars=[self.idx.chars[i] for i in sorted(union)],timing_ms=dict(graph_vectors=(t1-t)*1000,graph=(tg-t)*1000,**g.candidate_timing_ms,vectorization=(t1-tc)*1000,coarse=(t2-t1)*1000,score_rerank=(ts-t2)*1000,rerank=(time.perf_counter()-t2)*1000,export=(time.perf_counter()-ts)*1000),work_counters=work.counters,graph_stats=work.stats)
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--output',default='retrace_result.json');p.add_argument('--budget',type=int,default=12);p.add_argument('--retrace-budget',type=int,default=8);p.add_argument('--per-hypothesis',type=int,default=40);p.add_argument('--shortlist',type=int,default=128);p.add_argument('--top',type=int,default=10);p.add_argument('--scoring',choices=['legacy','geometry','geometry_strong','geometry_coalesced','geometry_isolated'],default='legacy')
+    p.add_argument("--retrieval",choices=["legacy","expanded","relational","diverse"],default="legacy");p.add_argument("--geometry-index",default="geometry_features.npz")
     a=p.parse_args()
     if a.budget<2 or a.retrace_budget<0 or min(a.per_hypothesis,a.shortlist,a.top)<1:p.error('invalid budget')
-    idx=Index.build(a.archive,a.index);query=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring);im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
+    idx=Index.build(a.archive,a.index);query=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
     if isinstance(boxes,dict):boxes=boxes['boxes']
     results=[]
     for j,box in enumerate(segment(mask,boxes=boxes)):
