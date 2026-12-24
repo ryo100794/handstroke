@@ -35,6 +35,31 @@ class ReconstructionTest(unittest.TestCase):
         self.verify(m,r)
         self.assertEqual(r['status'],'review')
         self.assertTrue(r['strokes'][0]['gap_count']>0 or r['strokes'][0]['status']=='review_missing')
+    def test_two_substantial_fragments_remain_separate(self):
+        from handstroke.reconstruction import component_route
+        m=np.zeros((40,60),bool);m[20,5:29]=True;m[20,31:55]=True
+        p,rows,cols,lengths,degree=graph(m)
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.csgraph import connected_components
+        _,components=connected_components(csr_matrix((lengths,(rows,cols)),shape=(len(p),len(p))))
+        parts=[np.flatnonzero(components==i) for i in range(2)]
+        q,c,d=component_route(np.column_stack([np.arange(5.,55.),np.full(50,20.)]),p,rows,cols,lengths,degree,np.zeros(len(p),int),1.,components,parts,0.)
+        self.assertEqual(len(q),2)
+        self.assertIsNone(d)
+        self.assertTrue(np.array_equal(q[0],parts[0]))
+        self.assertTrue(np.array_equal(q[1],parts[1]))
+    def test_isolated_wrong_endpoint_anchor(self):
+        from handstroke.reconstruction import component_route
+        m=np.zeros((40,60),bool);m[20,5:55]=True;m[23,53]=True
+        p,rows,cols,lengths,degree=graph(m)
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.csgraph import connected_components
+        _,components=connected_components(csr_matrix((lengths,(rows,cols)),shape=(len(p),len(p))))
+        parts=[np.flatnonzero(components==i) for i in range(2)]
+        q,c,d=component_route(np.column_stack([np.arange(5.,55.),np.full(50,20.)]),p,rows,cols,lengths,degree,np.zeros(len(p),int),1.,components,parts,0.)
+        self.assertTrue(d['selected'])
+        self.assertEqual(len(q),1)
+        self.assertTrue(np.all(components[q[0]]==components[parts[0][0]]))
     def test_dictionary_stroke_sequence(self):
         for c,n in [('日',4),('区',4)]:
             m=mask_paths(ordered_templates('kanjivg.zip',c))

@@ -9,6 +9,8 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from scipy.optimize import minimize
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 from .jpstroke import (N, thin, graph, coord_norm, norm_strokes, load_templates,
                        reconstruct_stroke, stroke_points, resample)
 
@@ -48,6 +50,43 @@ def align_guides(templates,p):
     fit=min(candidates,key=objective)
     return [transform(q,fit) for q in templates]
 
+def component_route(guide,p,rows,cols,lengths,degree,used,factor,components,parts,cost):
+    """Recover endpoint anchor misassociation without joining disconnected ink.
+
+    Only isolated endpoint-anchor fragments can be reassigned. Multiple
+    substantial fragments remain gaps; original evidence is never connected
+    with a synthetic edge. The alternative must explain the guide geometry.
+    """
+    if len(parts)<2:return parts,cost,None
+    if sum(len(f)>1 for f in parts)!=1:return parts,cost,None
+    main=next(f for f in parts if len(f)>1)
+    cid=components[main[0]]
+    j=np.flatnonzero(components==cid)
+    take=(components[rows]==cid)&(components[cols]==cid)
+    index=np.full(len(p),-1);index[j]=np.arange(len(j))
+    q,c=reconstruct_stroke(guide,p[j],index[rows[take]],index[cols[take]],
+                           lengths[take],degree[j],used[j],factor)
+    if len(q)!=1 or len(q[0])<2:return parts,cost,None
+    q=j[q[0]]
+    # Reassign singleton anchors only if the continuous observed route itself
+    # reaches the dictionary start/end and explains the whole guide.
+    route=p[q];tree=cKDTree(route)
+    d=tree.query(guide)[0]*factor
+    e=np.linalg.norm(route[[0,-1]]-guide[[0,-1]],axis=1)*factor
+    expected=float(np.linalg.norm(np.diff(guide,axis=0),axis=1).sum())
+    arc=float(np.linalg.norm(np.diff(route,axis=0),axis=1).sum())
+    reverse=cKDTree(guide).query(route)[0]*factor
+    record=dict(component=int(cid),candidate_endpoints_normalized_px=e.tolist(),
+                candidate_unsupported_fraction=float(np.mean(d>4.5)),
+                candidate_mean_residual=float(d.mean()),candidate_reverse_mean=float(reverse.mean()),
+                candidate_length_ratio=arc/max(expected,1e-9),
+                removed_isolated_anchors=sum(len(f)==1 for f in parts))
+    # Keep true breaks and suspicious detours explicit.
+    if (max(e)<=6 and np.mean(d>4.5)<=.10 and d.mean()<=4.5
+        and reverse.mean()<=4.5 and .60<=arc/max(expected,1e-9)<=1.50):
+        return [q],c,{**record,'selected':True}
+    return parts,cost,{**record,'selected':False}
+
 def reconstruct_from_label(mask, character, archive, offset=(0,0),
                            vmax=140., vmin_ratio=.12, start_time=0.):
     """Independent of any retrieval vectorization, path count or path order."""
@@ -61,6 +100,7 @@ def reconstruct_from_label(mask, character, archive, offset=(0,0),
     edt=ndi.distance_transform_edt(roi)
     junction_tree=cKDTree(p[degree>=3]) if np.any(degree>=3) else None
     tree=cKDTree(p)
+    _,components=connected_components(csr_matrix((lengths,(rows,cols)),shape=(len(p),len(p))))
     used=np.zeros(len(p),int)
     ref=max(1.,float(np.percentile(2*edt[sk],95)))
     edge_use={}
@@ -70,6 +110,7 @@ def reconstruct_from_label(mask, character, archive, offset=(0,0),
     for i,t in enumerate(guide_templates,1):
         guide=t
         parts,cost=reconstruct_stroke(guide,p,rows,cols,lengths,degree,used,factor)
+        parts,cost,component_diagnostic=component_route(guide,p,rows,cols,lengths,degree,used,factor,components,parts,cost)
         # Report unsupported guide regions; disconnected anchors stay gaps.
         near=tree.query(guide)[0]*factor
         matched=np.vstack([p[f] for f in parts]) if parts else np.empty((0,2))
@@ -98,7 +139,7 @@ def reconstruct_from_label(mask, character, archive, offset=(0,0),
                 'review_geometry' if residual>4.5 or unsupported>.10 or
                 repeat/max(1,count)>.20 else 'provisional')
         strokes.append(dict(stroke_index=i,stroke_id=f"U+{ord(character):04X}-s{i}",
-                            fragments=pts,gap_count=gap,status=status,
+                            fragments=pts,gap_count=gap,status=status,component_diagnostic=component_diagnostic,
                             route_score=round(cost,5),
                             template_residual_normalized_px=round(residual,5),
                             guide_unsupported_fraction=round(unsupported,5),

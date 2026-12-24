@@ -63,3 +63,15 @@ Paired reconstruction report: `reports/reconstruction_evaluation.json`
 and existing real images). Run `scripts/benchmark_reconstruction.py` with
 the same pinned inputs and normalized image directory. The former search
 walk ranking is retained only for diagnostics.
+
+When the first route contains exactly one substantive fragment and only isolated
+anchor vertices on unrelated components, the reconstruction also tries the same
+stroke on the substantive component alone. It accepts that alternative only
+with bounded endpoint, bidirectional guide residual and path length. It never
+joins two substantive fragments or draws across missing ink. The diagnostic
+records the reassignment. In the frozen ordered benchmark the strict pass
+count changed from 9 to 11 on development and 11 to 16 on the 48-character
+holdout; recognition was unchanged. The latter is a paired evaluation of the
+same previously reported holdout, not an independent new test set. Full,
+gapped, missing, dictionary-count-variant and recognition failures are reported
+separately; ordered and order-free shape scores are distinct.
