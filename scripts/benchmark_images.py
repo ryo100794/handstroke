@@ -14,6 +14,7 @@ from handstroke.vector_match import Index
 from handstroke.combined_compare import CombinedIndex
 from handstroke.retrace_hypotheses import RetraceIndex,RetraceGraph,order_trajectory
 from handstroke.stroke import walk_rank,dict_paths
+from handstroke.reconstruction import reconstruct_from_label
 ROMAJI="A I U E O KA KI KU KE KO SA SHI SU SE SO TA CHI TSU TE TO NA NI NU NE NO HA HI FU HE HO MA MI MU ME MO YA YU YO RA RI RU RE RO WA WO N BA DA JI PI".split()
 KANA=list("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんばだじぴ")
 MAP=dict(zip(ROMAJI,KANA))
@@ -59,17 +60,12 @@ def main():
             # to be the real writer's stroke count in scans.
             ch=rank[0]['char'];winner=next((h for h in a['hypotheses'] if c and h['id']==c['hypothesis']),None)
             std=len(dict_paths(args.archive,entry['label']))
-            ordered=None
-            if winner:
-                g=RetraceGraph(mask);g.input_mask=mask
-                ordered=order_trajectory(g,[np.asarray(q) for q in winner['paths_px']],ch,args.archive,(-2,-2))
-                if ordered.get('strokes'):
-                    # All points exist on the actual thinned input, not on a reference drawing.
-                    for stroke in ordered['strokes']:
-                        assert len(stroke['points'])>0
-                        assert all(0.02<=p['pressure_est']<=1 for p in stroke['points'])
-                        assert all(0<=p['speed_px_s_est'] for p in stroke['points'])
-            records.append(dict(**entry,sha256_input=hashlib.sha256(im.tobytes()).hexdigest(),top=[x['char'] for x in rank[:10]],n_hypotheses=len(a['hypotheses'])-1,reference_dictionary_strokes=std,selected_paths=c['observed_paths'] if c else None,provisional_count_match=bool(c and c['observed_paths']==std and ch==entry['label']),status=ordered.get('status') if ordered else None,ms=(time.perf_counter()-t)*1000))
+            ordered=reconstruct_from_label(mask,ch,args.archive)
+            for stroke in ordered['strokes']:
+                for fragment in stroke['fragments']:
+                    assert all(0.02<=p['pressure_est']<=1 for p in fragment)
+                    assert all(0<=p['speed_px_s_est'] for p in fragment)
+            records.append(dict(**entry,sha256_input=hashlib.sha256(im.tobytes()).hexdigest(),top=[x['char'] for x in rank[:10]],n_hypotheses=len(a['hypotheses'])-1,reference_dictionary_strokes=std,selected_paths=c['observed_paths'] if c else None,provisional_count_match=bool(c and c['observed_paths']==std and ch==entry['label']),status=ordered['status'],supported_strokes=ordered['supported_strokes'],dictionary_strokes=ordered['dictionary_strokes'],skeleton_coverage=ordered['skeleton_coverage'],ms=(time.perf_counter()-t)*1000))
             # Only openly licensed Kanji alive selected examples can be shared, never private scans.
             if entry['source']=='tablet':
                 (base/(entry['id']+'.json')).write_text(json.dumps(dict(label=entry['label'],rank=rank[:10],selected=c,trajectory=ordered,paths_px=winner['paths_px'] if winner else []),ensure_ascii=False))

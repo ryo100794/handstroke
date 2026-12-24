@@ -14,6 +14,11 @@ test_right_turn_alternative (test_junction.TestJunction.test_right_turn_alternat
 test_split_all (test_junction.TestJunction.test_split_all) ... ok
 test_straight_wins_geometry (test_junction.TestJunction.test_straight_wins_geometry) ... ok
 test_three_way (test_junction.TestJunction.test_three_way) ... ok
+test_broken_stroke_never_fabricated (test_reconstruction.ReconstructionTest.test_broken_stroke_never_fabricated) ... ok
+test_closed_loop_to_three (test_reconstruction.ReconstructionTest.test_closed_loop_to_three) ... ok
+test_crossing (test_reconstruction.ReconstructionTest.test_crossing) ... ok
+test_dictionary_stroke_sequence (test_reconstruction.ReconstructionTest.test_dictionary_stroke_sequence) ... ok
+test_retrieval_hypotheses_not_an_input (test_reconstruction.ReconstructionTest.test_retrieval_hypotheses_not_an_input) ... ok
 test_deterministic (test_retrace.TestRetrace.test_deterministic) ... ok
 test_dictionary_order_serializable (test_retrace.TestRetrace.test_dictionary_order_serializable) ... ok
 test_disable (test_retrace.TestRetrace.test_disable) ... ok
@@ -26,6 +31,6 @@ test_pressure_speed (test_retrace.TestRetrace.test_pressure_speed) ... ok
 test_separate_stroke_count_ranking (test_retrace.TestRetrace.test_separate_stroke_count_ranking) ... ok
 
 ----------------------------------------------------------------------
-Ran 26 tests in 0.837s
+Ran 31 tests in 1.759s
 
 OK

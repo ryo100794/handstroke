@@ -44,3 +44,22 @@ Gitには展開したソースと検証結果を保存し、圧縮ファイル�
 
 ## 実手書き画像で追加検証
 紙の手書きスキャン100字で1位35・上位10位68、実ペンで書いた漢字動画の画像36字で1位32・上位10位35。文字と辞書画数の同時一致はそれぞれ27、20。連続紙面ではなく実画像を並べた6字行の自動分割は7字に誤分割。結果を隠さず、次工程は仮名認識・文字分割に重点を置きます。[実画像評価](docs/REAL_IMAGE_TEST.md)
+
+### Recognition and stroke reconstruction are separate
+
+The retrieval stage creates search vectors (including alternative junction
+walks) and chooses the recognized label. The reconstruction stage takes only
+that frozen label and the original glyph mask. It reads the KanjiVG numeric
+stroke IDs in order, fits their guides to the ink, and routes over adjacent
+pixels of the original skeleton. Search path count/order are not constraints.
+`best_ordered_trajectory.strokes` contains ordered stroke IDs and separate
+`fragments`, not a line through missing ink. Inspect `status`, coverage,
+unsupported guide fraction, reused-edge fraction, and gaps. Even a complete
+dictionary stroke count is not proof of correct historical stroke order.
+The reconstruction is provisional; no timing or force is measured.
+
+Paired reconstruction report: `reports/reconstruction_evaluation.json`
+(frozen recognition labels, independent Tomoe rasterized ordered reference
+and existing real images). Run `scripts/benchmark_reconstruction.py` with
+the same pinned inputs and normalized image directory. The former search
+walk ranking is retained only for diagnostics.

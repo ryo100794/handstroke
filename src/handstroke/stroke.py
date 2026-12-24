@@ -13,6 +13,7 @@ from .jpstroke import load_templates,sha256,thin,read_mask,segment
 from .retrace_hypotheses import RetraceGraph,RetraceIndex,order_trajectory,sample_fraction
 from .vector_match import Index
 from .combined_compare import CombinedIndex
+from .reconstruction import reconstruct_from_label
 S=48
 def normal_paths(paths,stretch=False):
     allp=np.concatenate(paths);lo=allp.min(0);hi=allp.max(0);span=hi-lo
@@ -123,10 +124,8 @@ def main():
     results=[]
     for box in segment(mask,orientation=a.orientation,boxes=boxes):
         x,y,X,Y=box;m=mask[y:Y,x:X];r=query(v,ii,m,a.archive,a.weight);r['bbox_px']=box;r['path_px_to_image_offset']=[x-2,y-2]
-        g=RetraceGraph(m);g.input_mask=m
-        if r['trajectory_ranking']:
-            chosen=r['trajectory_ranking'][0];h=next(h for h in r['hypotheses'] if h['id']==chosen['hypothesis'])
-            r['best_ordered_trajectory']=dict(hypothesis=h['id'],**order_trajectory(g,[np.asarray(q) for q in h['paths_px']],chosen['char'],a.archive,(x-2,y-2)))
+        # Recognition is now fixed. No search hypothesis is consumed here.
+        r['best_ordered_trajectory']=reconstruct_from_label(m,r['candidates'][0]['char'],a.archive,(x,y))
         results.append(r)
-    Path(a.output).write_text(json.dumps(dict(version='0.5',glyphs=results,warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
+    Path(a.output).write_text(json.dumps(dict(version='0.6',glyphs=results,warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
