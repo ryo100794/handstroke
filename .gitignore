@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.npz
+*.zip
+*.part
+.venv/
+independent_data/
+independent_raw.json
+independent_report.json
+independent_manifest.json
+*.log
+stroke_result.json

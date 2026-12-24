@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""JPStroke v0.5 independent ink retrieval + dictionary guided walk ranking.
+The observed mask determines ink geometry, NOT observed time/pressure/order.
+"""
+import argparse,json,time,math
+from pathlib import Path
+from functools import lru_cache
+import numpy as np
+from scipy import ndimage as ndi
+from scipy.optimize import linear_sum_assignment
+from PIL import Image,ImageDraw
+from jpstroke import load_templates,sha256,thin,read_mask,segment
+from retrace_hypotheses import RetraceGraph,RetraceIndex,order_trajectory,sample_fraction
+from vector_match import Index
+from combined_compare import CombinedIndex
+S=48
+def normal_paths(paths,stretch=False):
+    allp=np.concatenate(paths);lo=allp.min(0);hi=allp.max(0);span=hi-lo
+    d=max(float(span.max()),1e-6)
+    scale=np.maximum(span,.30*d) if stretch else np.array([d,d])
+    return [(p-(hi+lo)/2)/scale*(S-9)+(S-1)/2 for p in paths]
+def mask_paths(paths,stretch=False):
+    im=Image.new('L',(S,S));draw=ImageDraw.Draw(im)
+    for p in normal_paths(paths,stretch):
+        p=[tuple(z) for z in np.rint(p).astype(int)]
+        if len(p)>1:draw.line(p,fill=255,width=1)
+        elif p:draw.point(p[0],fill=255)
+    return np.asarray(im)>0
+def mask_normal(mask,stretch=False):
+    # Use skeleton pixels rather than ink thickness; normalise independent of page.
+    sk=thin(np.pad(mask,2));yx=np.argwhere(sk);xy=yx[:,::-1].astype(float)
+    if not len(xy):raise ValueError('empty ink')
+    q=normal_paths([xy],stretch)[0];q=np.rint(q).astype(int)
+    out=np.zeros((S,S),bool);out[q[:,1],q[:,0]]=True
+    # Sampling high-res centerline into a modest grid may leave gaps; 1px dilation
+    # is deliberately not applied until the soft feature, avoiding false connections.
+    return out
+def feat(m,sigma=1.4):
+    a=ndi.gaussian_filter(m.astype(np.float32),sigma).ravel()
+    return a/max(float(np.linalg.norm(a)),1e-8)
+class InkIndex:
+    def __init__(self,archive,chars,cache):
+        self.chars=chars
+        self.cache=Path(cache);sig=sha256(archive);self.archive=archive
+        if self.cache.exists():
+            z=np.load(self.cache,allow_pickle=False)
+            if str(z['sig'])==sig and z['chars'].tolist()==list(chars) and int(z['version'])==1:
+                self.masks=np.unpackbits(z['masks'],axis=-1,count=S).astype(bool);self.features=z['features'];return
+        t=load_templates(archive)
+        masks=[];features=[]
+        for i,c in enumerate(chars):
+            m=[mask_paths(t[c],x) for x in (False,True)]
+            masks.append(m);features.append([feat(k) for k in m])
+            if i and i%1000==0:print('ink index',i,flush=True)
+        self.masks=np.asarray(masks,bool);self.features=np.asarray(features,np.float32)
+        np.savez_compressed(self.cache,chars=np.asarray(chars),masks=np.packbits(self.masks,axis=-1),features=self.features,sig=sig,version=1)
+    def query(self,m,k=100):
+        start=time.perf_counter()
+        qm=[mask_normal(m,x) for x in (False,True)]
+        fq=[feat(x) for x in qm]
+        sim=.6*(self.features[:,0]@fq[0])+.4*(self.features[:,1]@fq[1])
+        n=min(len(sim),max(140,k));cand=np.argpartition(-sim,n-1)[:n]
+        dtq=[ndi.distance_transform_edt(~x) for x in qm]
+        out=[]
+        for i in cand:
+            ds=[]
+            for j in (0,1):
+                t=self.masks[i,j];d=ndi.distance_transform_edt(~t)
+                if not t.any():ds.append(1.);continue
+                ds.append(min(.5*(float(d[qm[j]].mean())+float(dtq[j][t].mean()))/8.,1.))
+            sc=.65*(1-float(sim[i]))+.35*(.6*ds[0]+.4*ds[1])
+            out.append(dict(char=self.chars[i],score=sc,similarity=float(sim[i]),distance=.6*ds[0]+.4*ds[1]))
+        out.sort(key=lambda r:(r['score'],r['char']))
+        return out[:k],(time.perf_counter()-start)*1e3
+def fuse(base,new,weight=.5,k=10):
+    # Rank fusion avoids assuming the two distances have calibrated units.
+    br={r['char']:i+1 for i,r in enumerate(base)};nr={r['char']:i+1 for i,r in enumerate(new)}
+    result=[]
+    for c in br.keys()|nr.keys():
+        a=(1-weight)/(10+br[c]) if c in br else 0.
+        b=weight/(10+nr[c]) if c in nr else 0.
+        result.append(dict(char=c,score=-(a+b),vector_rank=br.get(c),ink_rank=nr.get(c)))
+    return sorted(result,key=lambda r:(r['score'],r['char']))[:k]
+@lru_cache(maxsize=512)
+def dict_paths(archive,char):
+    return load_templates(archive,char)[char]
+def pairs_cost(paths,target,normalize=True):
+    p=[np.asarray(q,float) for q in paths];t=[np.asarray(q,float) for q in target]
+    if normalize:p=normal_paths(p);t=normal_paths(t)
+    ar=np.asarray([sample_fraction(x,48) for x in p]);br=np.asarray([sample_fraction(x,48) for x in t])
+    # score divided by scale so values comparable across grid sizes
+    cf=np.linalg.norm(ar[:,None]-br[None],axis=-1).mean(-1)/(S-9)
+    cr=np.linalg.norm(ar[:,None,::-1]-br[None],axis=-1).mean(-1)/(S-9)
+    return cf,cr
+def walk_rank(hypotheses,char,archive):
+    target=dict_paths(str(archive),char);out=[]
+    for h in hypotheses:
+        if h['id']=='v02' or not h.get('paths_px'):continue
+        p=h['paths_px'];cf,cr=pairs_cost(p,target)
+        n,m=cf.shape;cost=np.minimum(cf,cr)
+        # Penalise unmatched paths; no fake merge/split of the observed paths.
+        C=np.full((n+m,n+m),100.)
+        C[:n,:m]=cost;C[n:,m:]=0.
+        for i in range(n):C[i,m+i]=.33
+        for j in range(m):C[n+j,j]=.33
+        rr,cc=linear_sum_assignment(C)
+        residual=float(C[rr,cc].sum()/max(n,m))
+        score=residual+.025*float(h['geometry_cost'])+.08*abs(n-m)/max(n,m)
+        matched=[dict(observed=int(i),dictionary=int(j),reverse=bool(cr[i,j]<cf[i,j]),residual=float(cost[i,j])) for i,j in zip(rr,cc) if i<n and j<m]
+        out.append(dict(hypothesis=h['id'],char=char,score=score,shape_residual=residual,observed_paths=n,dictionary_strokes=m,matching=matched))
+    return sorted(out,key=lambda r:(r['score'],r['hypothesis']))
+def query(v04,ink,mask,archive,weight=0.):
+    old=v04.query(mask,k=50)
+    scores,dt=ink.query(mask,100)
+    result=fuse(old['candidates'],scores,weight=weight,k=10)
+    cr=walk_rank(old['hypotheses'],result[0]['char'],archive)
+    return dict(candidates=result,vector_candidates=old['candidates'],ink_candidates=scores[:20],hypotheses=old['hypotheses'],junctions=old['junctions'],trajectory_ranking=cr,legacy_trajectory_ranking=old['trajectory_ranking'],timing_ms={**old['timing_ms'],'independent_ink':dt},pressure_is_relative_estimate=True,speed_and_time_are_synthetic=True)
+def main():
+    p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--ink-index',default='ink_index.npz');p.add_argument('--output',default='stroke_result.json');p.add_argument('--weight',type=float,default=0.);p.add_argument('--orientation',choices=['horizontal','vertical'],default='horizontal')
+    a=p.parse_args();idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect));ii=InkIndex(a.archive,idx.chars,a.ink_index)
+    im,mask,_=read_mask(a.image);boxes=json.load(open(a.boxes)) if a.boxes else None
+    if isinstance(boxes,dict):boxes=boxes['boxes']
+    results=[]
+    for box in segment(mask,orientation=a.orientation,boxes=boxes):
+        x,y,X,Y=box;m=mask[y:Y,x:X];r=query(v,ii,m,a.archive,a.weight);r['bbox_px']=box;r['path_px_to_image_offset']=[x-2,y-2]
+        g=RetraceGraph(m);g.input_mask=m
+        if r['trajectory_ranking']:
+            chosen=r['trajectory_ranking'][0];h=next(h for h in r['hypotheses'] if h['id']==chosen['hypothesis'])
+            r['best_ordered_trajectory']=dict(hypothesis=h['id'],**order_trajectory(g,[np.asarray(q) for q in h['paths_px']],chosen['char'],a.archive,(x-2,y-2)))
+        results.append(r)
+    Path(a.output).write_text(json.dumps(dict(version='0.5',glyphs=results,warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
+if __name__=='__main__':main()

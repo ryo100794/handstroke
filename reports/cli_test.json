@@ -1,0 +1,29 @@
+{
+  "source": "four synthetic characters generated from dictionary; public demo input not bundled",
+  "glyphs": [
+    {
+      "char": "永",
+      "status": "provisional_dictionary_order",
+      "estimated": true,
+      "n_paths": 5
+    },
+    {
+      "char": "字",
+      "status": "provisional_dictionary_order",
+      "estimated": true,
+      "n_paths": 6
+    },
+    {
+      "char": "八",
+      "status": "provisional_dictionary_order",
+      "estimated": true,
+      "n_paths": 2
+    },
+    {
+      "char": "法",
+      "status": "provisional_dictionary_order",
+      "estimated": true,
+      "n_paths": 8
+    }
+  ]
+}

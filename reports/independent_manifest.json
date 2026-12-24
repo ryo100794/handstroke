@@ -1,0 +1,562 @@
+[
+  {
+    "char": "や",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 3
+  },
+  {
+    "char": "み",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 2
+  },
+  {
+    "char": "ラ",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 2
+  },
+  {
+    "char": "ま",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "し",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 1
+  },
+  {
+    "char": "す",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 2
+  },
+  {
+    "char": "お",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 3
+  },
+  {
+    "char": "つ",
+    "stratum": "kana",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 1
+  },
+  {
+    "char": "え",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 2
+  },
+  {
+    "char": "の",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 1
+  },
+  {
+    "char": "あ",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 3
+  },
+  {
+    "char": "を",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "り",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 2
+  },
+  {
+    "char": "ん",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 1
+  },
+  {
+    "char": "せ",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 3
+  },
+  {
+    "char": "イ",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 2
+  },
+  {
+    "char": "ね",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 2
+  },
+  {
+    "char": "ン",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 2
+  },
+  {
+    "char": "に",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 3
+  },
+  {
+    "char": "は",
+    "stratum": "kana",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "引",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "川",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "太",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "匂",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 4
+  },
+  {
+    "char": "八",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 2
+  },
+  {
+    "char": "山",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "刃",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 3
+  },
+  {
+    "char": "丈",
+    "stratum": "kanji_1_4",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "1",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 1
+  },
+  {
+    "char": "刀",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 2
+  },
+  {
+    "char": "丹",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "仁",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 4
+  },
+  {
+    "char": "戸",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "也",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "切",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "小",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 3
+  },
+  {
+    "char": "収",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "辺",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 4
+  },
+  {
+    "char": "日",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 4
+  },
+  {
+    "char": "二",
+    "stratum": "kanji_1_4",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 2
+  },
+  {
+    "char": "苫",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 8
+  },
+  {
+    "char": "坪",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 8
+  },
+  {
+    "char": "邪",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 7
+  },
+  {
+    "char": "夙",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 6
+  },
+  {
+    "char": "画",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 8
+  },
+  {
+    "char": "条",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 7
+  },
+  {
+    "char": "旦",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 5
+  },
+  {
+    "char": "刑",
+    "stratum": "kanji_5_8",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 6
+  },
+  {
+    "char": "戻",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 7
+  },
+  {
+    "char": "助",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 7
+  },
+  {
+    "char": "材",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 7
+  },
+  {
+    "char": "市",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 5
+  },
+  {
+    "char": "厚",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 8
+  },
+  {
+    "char": "沼",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 8
+  },
+  {
+    "char": "史",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 5
+  },
+  {
+    "char": "建",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 8
+  },
+  {
+    "char": "奈",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 8
+  },
+  {
+    "char": "法",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 8
+  },
+  {
+    "char": "返",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 6
+  },
+  {
+    "char": "枚",
+    "stratum": "kanji_5_8",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 8
+  },
+  {
+    "char": "幅",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 12
+  },
+  {
+    "char": "善",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 12
+  },
+  {
+    "char": "肺",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 9
+  },
+  {
+    "char": "怨",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 9
+  },
+  {
+    "char": "握",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 12
+  },
+  {
+    "char": "締",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 14
+  },
+  {
+    "char": "樹",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 3,
+    "stroke_count": 16
+  },
+  {
+    "char": "唆",
+    "stratum": "kanji_9plus",
+    "split": "dev",
+    "width": 5,
+    "stroke_count": 10
+  },
+  {
+    "char": "秦",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 10
+  },
+  {
+    "char": "謁",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 15
+  },
+  {
+    "char": "険",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 10
+  },
+  {
+    "char": "笈",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 9
+  },
+  {
+    "char": "腕",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 12
+  },
+  {
+    "char": "絵",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 12
+  },
+  {
+    "char": "婚",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 11
+  },
+  {
+    "char": "詮",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 13
+  },
+  {
+    "char": "娃",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 9
+  },
+  {
+    "char": "凄",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 10
+  },
+  {
+    "char": "続",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 3,
+    "stroke_count": 13
+  },
+  {
+    "char": "娼",
+    "stratum": "kanji_9plus",
+    "split": "holdout",
+    "width": 5,
+    "stroke_count": 11
+  }
+]
