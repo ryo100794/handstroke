@@ -31,8 +31,14 @@ test_no_new_ink_and_bounded (test_retrace.TestRetrace.test_no_new_ink_and_bounde
 test_preserves_old (test_retrace.TestRetrace.test_preserves_old) ... ok
 test_pressure_speed (test_retrace.TestRetrace.test_pressure_speed) ... ok
 test_separate_stroke_count_ranking (test_retrace.TestRetrace.test_separate_stroke_count_ranking) ... ok
+test_cache_independent_inputs (test_segmentation.Segmentation.test_cache_independent_inputs) ... ok
+test_explicit_box_no_changed_count (test_segmentation.Segmentation.test_explicit_box_no_changed_count) ... ok
+test_gap_guard (test_segmentation.Segmentation.test_gap_guard) ... ok
+test_merge_supported (test_segmentation.Segmentation.test_merge_supported) ... ok
+test_no_false_merge_when_both_credible (test_segmentation.Segmentation.test_no_false_merge_when_both_credible) ... ok
+test_vertical (test_segmentation.Segmentation.test_vertical) ... ok
 
 ----------------------------------------------------------------------
-Ran 33 tests in 2.055s
+Ran 39 tests in 1.726s
 
 OK

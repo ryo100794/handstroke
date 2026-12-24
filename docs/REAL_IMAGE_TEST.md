@@ -18,3 +18,27 @@ To reproduce, download the original data from the two source commits. The benchm
 python scripts/benchmark_images.py --paper /path/to/hiragana_images.zip --kanji /path/to/animations-mp4.zip --mapping /path/to/ka_data.csv
 ```
 Requires FFmpeg installed for actual video frame extraction. Detailed numerical results: [real_image_evaluation.json](../reports/real_image_evaluation.json). No raw unlicensed paper scan images in Git.
+
+## Character segmentation, separate from recognition and stroke reconstruction
+
+A separate dynamic programming pass evaluates candidate groups with the exact
+existing vector recognition score. It does not use stroke order or the test
+labels. The six-crop development row now yields the correct six boundaries,
+while the incorrect character labels remain visible. Six additional rows from
+previously untested individual paper scans (indices 1, 14, 2, 15, 3, 16) total
+30 characters; three have normal 96 px tile pitch and three have fixed close
+12/18/25 px ink gaps. These are composites of real scans, not original
+multi-character handwriting. Exact boxes increased from 22/30 to 27/30;
+split references fell from 8 to 2; false merged predictions increased from 0
+to 1; completely correct row boundaries increased from 0/6 to 4/6.
+No new scan labels were used to change the coefficient after the fresh test.
+Recognition, including normal/small kana confusion, remains a separate problem.
+The output retains the projection baseline and two scored alternatives.
+A user can select the legacy projection or provide explicit boxes.
+
+Reproduce from the same checksum-pinned paper ZIP and KanjiVG:
+```sh
+python scripts/benchmark_segmentation.py --paper /path/to/hiragana_images.zip --archive kanjivg.zip --work /tmp/handstroke-segmentation --output reports/segmentation_evaluation.json
+```
+No raw scan or mask is committed. Report contains numerical boundaries and
+labels only, not private user data or actual writer timing/pressure.

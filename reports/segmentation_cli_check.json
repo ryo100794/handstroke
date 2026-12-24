@@ -1,0 +1,31 @@
+{
+  "vector_dp_count": 6,
+  "explicit_boxes_count": 6,
+  "projection_count": 7,
+  "identical_rank_and_ordered_trajectory_dp_vs_explicit": true,
+  "ordered_dictionary_ids_checked": 17,
+  "recognized_labels": [
+    "あ",
+    "ぃ",
+    "う",
+    "爻",
+    "あ",
+    "か"
+  ],
+  "reference_labels": [
+    "あ",
+    "い",
+    "う",
+    "え",
+    "お",
+    "か"
+  ],
+  "status": [
+    "review",
+    "review",
+    "provisional",
+    "review",
+    "review",
+    "review"
+  ]
+}

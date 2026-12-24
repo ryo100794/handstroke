@@ -11,6 +11,8 @@ python -m unittest discover -s tests -v
 python -m handstroke input.png --output stroke_result.json
 # 縦書き
 python -m handstroke input.png --orientation vertical
+# 従来の投影分割を使いたい場合（比較・曖昧境界の確認）
+python -m handstroke input.png --segmentation projection
 # 検証画像の文字位置が既知の場合（通常は自動分割）
 python -m handstroke input.png --boxes boxes.json --output stroke_result.json
 # 独立データでの比較検証
@@ -20,11 +22,11 @@ python scripts/benchmark_independent.py
 初回は6,623文字の辞書インデックスを構築します。キャッシュは再生成可能でGit管理対象外です。KanjiVGとTomoeをSHAで固定し、配布許諾に従って取得します。[出典とライセンス](docs/THIRD_PARTY.md)
 
 ## 処理
-1. 二値化、細線化、交差・枝・端点から骨格グラフを作る。
+1. 二値化し、複数文字の境界候補を投影で抽出。文字認識のベクトル距離で分割・結合を動的計画法で比較し、元の投影分割と上位2候補も残す。各文字の細線化、交差・枝・端点から骨格グラフを作る。
 2. 60度以上の屈曲でベクトルに分割し、左上基準に表現。接続・分割候補、枝の往復・ループ候補を保つ。
 3. ベクトル集合の高速検索と距離・方向・位置・グループの比較で文字候補を検索。別のラスター形状検索も比較可能。
-4. 同じ候補文字の辞書の各画と、実際の連続候補経路の位置・形状・方向を比較。割当最適化と不足画ペナルティで経路候補を順位付けする。
-5. 画数一致時は辞書の書き順／向きに整列。違う場合は曖昧さを明示する。線幅から相対筆圧、開始・終点の低速化・折返し減速から推定時刻を付ける。
+4. 認識した文字を固定し、KanjiVGの画番号・向き・順序に沿って元画像骨格を独立に探索する。検索用のベクトル分割・本数・接続候補は復元の制約にしない。
+5. 元の線上で得られた画の経路と欠損・曖昧さを明示。線幅から相対筆圧、開始・終点の低速化・折返し減速から推定時刻を付ける。
 
 静止画像だけでは、実際に書いた筆順・時刻・力・重ね書きを一意に復元できません。出力は仮説であり、測定値ではありません。文字順位と経路の順位は分離しています。実筆跡の時刻・圧力センサー等を使う場合のみ測定値と比較できます。
 
@@ -43,7 +45,7 @@ Gitには展開したソースと検証結果を保存し、圧縮ファイル�
 - ルート：README、依存・パッケージ設定のみ。
 
 ## 実手書き画像で追加検証
-紙の手書きスキャン100字で1位35・上位10位68、実ペンで書いた漢字動画の画像36字で1位32・上位10位35。文字と辞書画数の同時一致はそれぞれ27、20。連続紙面ではなく実画像を並べた6字行の自動分割は7字に誤分割。結果を隠さず、次工程は仮名認識・文字分割に重点を置きます。[実画像評価](docs/REAL_IMAGE_TEST.md)
+紙の手書きスキャン100字で1位35・上位10位68、実ペンで書いた漢字動画の画像36字で1位32・上位10位35。文字と辞書画数の同時一致はそれぞれ27、20。従来の投影分割では実画像6字を7字に誤分割していました。新しいベクトル距離DPは同じ既報行を6字に戻しましたが、認識結果の誤りは残ります。[実画像評価](docs/REAL_IMAGE_TEST.md)
 
 ### Recognition and stroke reconstruction are separate
 
@@ -75,3 +77,9 @@ holdout; recognition was unchanged. The latter is a paired evaluation of the
 same previously reported holdout, not an independent new test set. Full,
 gapped, missing, dictionary-count-variant and recognition failures are reported
 separately; ordered and order-free shape scores are distinct.
+
+### 文字境界と文字判定は別評価
+
+投影区間の隣接結合候補を同じベクトル検索で採点し、区間数で正規化した比較と小さい境界事前項でDPを解く。辞書の画順はここでは使用しない。
+既報の6字行（開発）では5/6→6/6境界一致。未使用の紙スキャン30字を6行に配置した別評価では、完全一致ボックス22→27、過分割8→2、誤結合0→1、全境界一致0→4行。文字判定とは別であり、重なりのない独立スキャンを並べた行であって自然な連続筆記ではない。狭い実字間では誤結合が残る。JSONに投影結果、候補ラベル、採点と上位2分割を出す。必要なら `--segmentation projection` または明示ボックスで選択できる。
+[再現スクリプト](scripts/benchmark_segmentation.py) ・ [固定評価](reports/segmentation_evaluation.json)。
