@@ -136,13 +136,18 @@ def main():
     p.add_argument("--historical-reference-mode",choices=["raster","geometry","hybrid"],default="hybrid")
     p.add_argument("--reference-layout-review",action="store_true",help="Optional reference-assisted layout proposal; never changes recognition/order.")
     p.add_argument("--reference-layout-config",help="Calibration JSON for the supplied historical reference bank.")
+    p.add_argument("--reference-catalog-order",choices=["nearest"],help="Optional distinct-page evidence on supplied reference bank; never assigns a label.")
+    p.add_argument("--reference-catalog-calibration",help="Optional explicit-ROI review calibration (bank fingerprint and order must match).")
     a=p.parse_args();
+    if (a.reference_catalog_order or a.reference_catalog_calibration) and not a.historical_reference_bank:p.error("reference catalogue requires --historical-reference-bank")
+    if a.reference_catalog_calibration and (not a.reference_catalog_order or not a.boxes):p.error("reference catalogue calibration requires explicit --boxes and --reference-catalog-order")
     if a.reference_layout_review and (not a.historical_reference_bank or not a.reference_layout_config):p.error('--reference-layout-review requires --historical-reference-bank and --reference-layout-config')
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
     historical=None
     historical_meta=None
+    catalog_gate=None
     if a.historical_reference_bank:
         from .historical_reference import HistoricalReference
         import hashlib
@@ -153,6 +158,15 @@ def main():
             for chunk in iter(lambda:f.read(1048576),b""):h.update(chunk)
         digest=h.hexdigest()
         historical_meta=dict(reference_bank_sha256=digest,reference_count=len(historical.labels),label_count=len(set(historical.labels)),mode=a.historical_reference_mode,used_for_recognition=False,used_for_ordered_reconstruction=False,warning="Style-dependent, uncalibrated shape alternatives only; label inventory is incomplete, unknown labels can rank incorrectly; no historical pen order inferred.")
+    if a.reference_catalog_order:
+        from .reference_catalog import EvidenceBank,validated_gate
+        historical=EvidenceBank(historical,a.reference_catalog_order)
+        historical_meta['catalog_order']=a.reference_catalog_order
+        historical_meta['catalog_support']='distinct reference pages; source domain is caller supplied'
+        if a.reference_catalog_calibration:
+            cg=json.loads(Path(a.reference_catalog_calibration).read_text())
+            catalog_gate=validated_gate(cg,historical_meta['reference_bank_sha256'],a.reference_catalog_order)
+            historical_meta['catalog_gate']=catalog_gate
     reference_layout_review=None
     if a.reference_layout_review:
         from .reference_layout import source_reference_layout_review
@@ -223,6 +237,10 @@ def main():
             candidates=[] if decision.get('status')=='review_budget' else historical.query(m,a.historical_reference_mode,k=5)
             status='not_run_review_budget' if decision.get('status')=='review_budget' else 'shape_candidates_unconfirmed' if candidates else 'insufficient_observed_shape'
             r['historical_reference_review']=dict(status=status,candidates=candidates,used_for_recognition=False,used_for_ordered_reconstruction=False)
+            if catalog_gate is not None:
+                from .reference_catalog import accept
+                r['historical_reference_review']['open_set_review_gate_pass']=accept(candidates,catalog_gate)
+                r['historical_reference_review']['confirmed_label']=None
         if boxes is not None:r['requested_bbox_px']=boxes[i]
         attach_source_coordinates(r,source_mask,preprocessing['working_to_source'])
         results.append(r)
