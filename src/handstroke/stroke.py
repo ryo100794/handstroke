@@ -131,10 +131,15 @@ def main():
     p.add_argument("--slanted-grid-review",action="store_true",help="Bounded two-axis slanted geometric review; dark-ink vertical only; default recognition unchanged.")
     p.add_argument("--cluster-layout-review",action="store_true",help="Optional geometry-only variable-spacing layout/ink ownership review, no default recognition changes.")
     p.add_argument("--component-layout-review",action="store_true",help="Optional exclusive component/side annotation review; no recognition or order changes.")
+    p.add_argument("--unruled-flow-review",action="store_true",help="Optional unruled vertical layout alternatives; no recognition or order changes.")
     a=p.parse_args();
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
+    flow_review=None
+    if a.unruled_flow_review:
+        from .flow_layout import source_flow_review
+        flow_review=source_flow_review(im,source_mask,a.orientation,a.polarity)
     component_review=None
     if a.component_layout_review:
         from .component_layout import source_component_review
@@ -202,5 +207,6 @@ def main():
     if slanted_review is not None:payload['slanted_grid_review']=slanted_review
     if cluster_review is not None:payload['cluster_layout_review']=cluster_review
     if component_review is not None:payload['component_layout_review']=component_review
+    if flow_review is not None:payload['unruled_flow_review']=flow_review
     Path(a.output).write_text(json.dumps(payload,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
