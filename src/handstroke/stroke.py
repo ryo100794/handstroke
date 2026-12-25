@@ -139,7 +139,10 @@ def main():
     p.add_argument("--reference-catalog-order",choices=["nearest"],help="Optional distinct-page evidence on supplied reference bank; never assigns a label.")
     p.add_argument("--reference-catalog-calibration",help="Optional explicit-ROI review calibration (bank fingerprint and order must match).")
     p.add_argument("--continuous-geometry-review",action="store_true",help="Optional label-free observed skeleton paths with unconfirmed geometric continuations.")
+    p.add_argument("--contact-mode",choices=["pen","brush","auto"],help="Optional static contact sweep review; default unchanged, no measured dynamics.")
+    p.add_argument("--contact-geometry-review",action="store_true",help="Separate unordered graph contact alternatives; does not affect ordered brush playback.")
     a=p.parse_args();
+    if (a.contact_mode or a.contact_geometry_review) and a.preprocess!="none":p.error("contact review requires --preprocess none")
     if a.continuous_geometry_review and a.preprocess!="none":p.error("continuous geometry review requires --preprocess none")
     if (a.reference_catalog_order or a.reference_catalog_calibration) and not a.historical_reference_bank:p.error("reference catalogue requires --historical-reference-bank")
     if a.reference_catalog_calibration and (not a.reference_catalog_order or not a.boxes):p.error("reference catalogue calibration requires explicit --boxes and --reference-catalog-order")
@@ -242,6 +245,14 @@ def main():
             else:
                 from .continuous_geometry import continuous_geometry_review
                 r['continuous_geometry_review']=continuous_geometry_review(m,(x,y))
+        if a.contact_mode:
+            from .brush_fit import ordered_contact_review
+            from .glyph_budget import mask_evidence
+            r['contact_review']=dict(status='review_budget',source=mask_evidence(m),origin_px=[x,y],used_for_recognition=False,used_for_ordered_reconstruction=False) if decision.get('status')=='review_budget' else ordered_contact_review(m,r['best_ordered_trajectory'],(x,y),a.contact_mode,grayscale=np.asarray(im.convert('L'))[y:Y,x:X])
+        if a.contact_geometry_review:
+            from .brush_fit import contact_review
+            from .glyph_budget import mask_evidence
+            r['contact_geometry_review']=dict(status='review_budget',source=mask_evidence(m),origin_px=[x,y],used_for_recognition=False,used_for_ordered_reconstruction=False) if decision.get('status')=='review_budget' else contact_review(m,(x,y),a.contact_mode or 'brush')
         if historical is not None:
             candidates=[] if decision.get('status')=='review_budget' else historical.query(m,a.historical_reference_mode,k=5)
             status='not_run_review_budget' if decision.get('status')=='review_budget' else 'shape_candidates_unconfirmed' if candidates else 'insufficient_observed_shape'
