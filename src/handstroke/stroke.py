@@ -130,10 +130,15 @@ def main():
     p.add_argument("--grid-layout-review",action="store_true",help="Optional grayscale and row-grid hypotheses; requires dark-ink polarity and vertical orientation; no recognition changes.")
     p.add_argument("--slanted-grid-review",action="store_true",help="Bounded two-axis slanted geometric review; dark-ink vertical only; default recognition unchanged.")
     p.add_argument("--cluster-layout-review",action="store_true",help="Optional geometry-only variable-spacing layout/ink ownership review, no default recognition changes.")
+    p.add_argument("--component-layout-review",action="store_true",help="Optional exclusive component/side annotation review; no recognition or order changes.")
     a=p.parse_args();
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
+    component_review=None
+    if a.component_layout_review:
+        from .component_layout import source_component_review
+        component_review=source_component_review(source_mask,a.orientation)
     cluster_review=None
     if a.cluster_layout_review:
         from .cluster_layout import source_cluster_review
@@ -196,5 +201,6 @@ def main():
     if grid_review is not None:payload['grid_layout_review']=grid_review
     if slanted_review is not None:payload['slanted_grid_review']=slanted_review
     if cluster_review is not None:payload['cluster_layout_review']=cluster_review
+    if component_review is not None:payload['component_layout_review']=component_review
     Path(a.output).write_text(json.dumps(payload,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
