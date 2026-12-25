@@ -138,7 +138,9 @@ def main():
     p.add_argument("--reference-layout-config",help="Calibration JSON for the supplied historical reference bank.")
     p.add_argument("--reference-catalog-order",choices=["nearest"],help="Optional distinct-page evidence on supplied reference bank; never assigns a label.")
     p.add_argument("--reference-catalog-calibration",help="Optional explicit-ROI review calibration (bank fingerprint and order must match).")
+    p.add_argument("--continuous-geometry-review",action="store_true",help="Optional label-free observed skeleton paths with unconfirmed geometric continuations.")
     a=p.parse_args();
+    if a.continuous_geometry_review and a.preprocess!="none":p.error("continuous geometry review requires --preprocess none")
     if (a.reference_catalog_order or a.reference_catalog_calibration) and not a.historical_reference_bank:p.error("reference catalogue requires --historical-reference-bank")
     if a.reference_catalog_calibration and (not a.reference_catalog_order or not a.boxes):p.error("reference catalogue calibration requires explicit --boxes and --reference-catalog-order")
     if a.reference_layout_review and (not a.historical_reference_bank or not a.reference_layout_config):p.error('--reference-layout-review requires --historical-reference-bank and --reference-layout-config')
@@ -233,6 +235,13 @@ def main():
             r['status']='candidate_ranked'
             r['work_counters']=decision.get('work_counters',{})
             r['graph_stats']=decision.get('graph_stats',{})
+        if a.continuous_geometry_review:
+            if decision.get('status')=='review_budget':
+                from .glyph_budget import mask_evidence
+                r['continuous_geometry_review']=dict(status='review_budget',source=mask_evidence(m),origin_px=[x,y],used_for_recognition=False,used_for_ordered_reconstruction=False,historical_order_observed=False)
+            else:
+                from .continuous_geometry import continuous_geometry_review
+                r['continuous_geometry_review']=continuous_geometry_review(m,(x,y))
         if historical is not None:
             candidates=[] if decision.get('status')=='review_budget' else historical.query(m,a.historical_reference_mode,k=5)
             status='not_run_review_budget' if decision.get('status')=='review_budget' else 'shape_candidates_unconfirmed' if candidates else 'insufficient_observed_shape'
