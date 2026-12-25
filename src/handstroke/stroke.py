@@ -125,10 +125,15 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('image');p.add_argument('--boxes');p.add_argument('--archive',default='kanjivg.zip');p.add_argument('--index',default='vector_index.npz');p.add_argument('--aspect',default='aspect_features.npz');p.add_argument('--ink-index',default='ink_index.npz');p.add_argument('--output',default='stroke_result.json');p.add_argument('--weight',type=float,default=0.);p.add_argument('--orientation',choices=['horizontal','vertical'],default='horizontal');p.add_argument('--segmentation',choices=['vector_dp','projection'],default='vector_dp');p.add_argument('--preprocess',choices=['none','frame','frame_deskew','column_border'],default='none',help='Conservative closed-panel cleanup; default off.');p.add_argument('--polarity',choices=['auto','dark-ink','light-ink'],default='auto',help='Explicit source ink polarity; auto is unchanged.')
     p.add_argument('--scoring',choices=['legacy','geometry','geometry_strong','geometry_coalesced','geometry_isolated'],default='legacy',help='Experimental order-independent geometry reranker.')
     p.add_argument("--retrieval",choices=["legacy","expanded","relational","diverse"],default="legacy");p.add_argument("--geometry-index",default="geometry_features.npz")
+    p.add_argument("--weak-ink-review",action="store_true",help="Preserve optional observed weak-ink candidate masks in source coordinates; recognition unchanged.")
     a=p.parse_args();
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
+    weak_review=None
+    if a.weak_ink_review:
+        from .weak_ink import source_review
+        weak_review=source_review(im,source_mask,threshold,a.polarity)
     preprocessing={'method':'none','working_to_source':[[1.,0.,0.],[0.,1.,0.]]}
     if a.preprocess=='column_border':
         from .column_border import clean_column
@@ -165,5 +170,7 @@ def main():
         if boxes is not None:r['requested_bbox_px']=boxes[i]
         attach_source_coordinates(r,source_mask,preprocessing['working_to_source'])
         results.append(r)
-    Path(a.output).write_text(json.dumps(dict(version='0.7',scoring_profile=a.scoring,retrieval_profile=a.retrieval,glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.'),ensure_ascii=False,indent=2))
+    payload=dict(version='0.7',scoring_profile=a.scoring,retrieval_profile=a.retrieval,glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.')
+    if weak_review is not None:payload['weak_ink_review']=weak_review
+    Path(a.output).write_text(json.dumps(payload,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
