@@ -27,3 +27,20 @@ Konoe Iehiro, the detector used unchanged fallback (48/48 matched).
 The default full-dictionary 56-record top-50 rankings and scores were exactly
 unchanged; 93 unit tests passed, and reconstruction of 12 fixed real glyphs
 was identical. This is a review aid, not an automatic replacement.
+
+## Short terminal strip review
+
+The optional JSON additionally reports `edge_row_review_indices` for boxes
+in a top or bottom row strip shorter than 45% of the interior median row
+height. All boxes and all pixel classes remain intact. A clipped genuine
+glyph may also receive this flag; it must not be considered background or
+discarded. In a known ruled page this flagged four unmatched boxes
+(32/36 to 32/32 matched if a reviewer sets those aside), another known page
+flagged none, and a fresh ruled page flagged three unmatched boxes
+(25/35 to 25/32 matched). Recall was unchanged in each test.
+The fresh page still missed seven of 32 glyphs. A separate actual 14th-century
+brush manuscript by Zhao Mengfu (48 fixed cells, fine pale grid) took
+unruled fallback and matched only 16/48 because several columns merged.
+No general recognition-quality gain is claimed. The existing full pixel
+partition, source-coordinate boxes, recognition and trajectory outputs
+are unchanged.

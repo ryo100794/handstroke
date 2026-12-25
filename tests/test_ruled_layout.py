@@ -1,5 +1,5 @@
 import unittest,numpy as np
-from handstroke.ruled_layout import detect,source_layout_review
+from handstroke.ruled_layout import detect,source_layout_review,edge_row_review
 from handstroke.jpstroke import segment
 class RuledTest(unittest.TestCase):
  def test_synthetic_ruled(self):
@@ -26,3 +26,17 @@ class RuledTest(unittest.TestCase):
  def test_budget_and_orientation(self):
   self.assertEqual(source_layout_review(np.zeros((2001,2000),bool))['status'],'review_budget')
   self.assertEqual(source_layout_review(np.zeros((32,32),bool),'horizontal')['status'],'unsupported_orientation')
+
+class EdgeRowReviewTest(unittest.TestCase):
+ def test_short_terminal_row_review_preserves_boxes(self):
+  d=dict(status='ruled_layout_candidate',row_cuts=[0,50,100,150,160],boxes=[(0,0,20,30),(0,50,20,90),(0,150,20,160)])
+  before=list(d['boxes'])
+  self.assertEqual(edge_row_review(d),[2])
+  self.assertEqual(d['boxes'],before)
+ def test_partial_character_can_remain_flagged(self):
+  d=dict(status='ruled_layout_candidate',row_cuts=[0,9,60,110,160],boxes=[(0,0,20,9),(0,10,20,40)])
+  self.assertEqual(edge_row_review(d),[0])
+  self.assertEqual(len(d['boxes']),2)
+ def test_fallback_and_regular(self):
+  self.assertEqual(edge_row_review(dict(status='unruled_fallback')),[])
+  self.assertEqual(edge_row_review(dict(status='ruled_layout_candidate',row_cuts=[0,50,100,150,200],boxes=[(0,150,20,200)])),[])

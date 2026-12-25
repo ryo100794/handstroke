@@ -101,6 +101,25 @@ def detect(mask):
     boxes.append(q);x0,y0,X0,Y0=q;covered[y0:Y0,x0:X0]=True
  return dict(status='ruled_layout_candidate',boxes=boxes,text=text_candidate&covered,rule=rule,gloss=gloss,review=text_candidate&~covered,vertical_rules=vx,row_cuts=cuts,row_peaks=peaks.tolist(),column_bands=intervals)
 
+def edge_row_review(r):
+    """Flag candidate boxes in anomalously short terminal strips.
+
+    A clipped real character can also be flagged. This is an additional review
+    indication, never a filter or modification of the four source masks.
+    """
+    if r['status']!='ruled_layout_candidate':
+        return []
+    cuts=r['row_cuts']
+    if len(cuts)<4:
+        return []
+    pitch=float(np.median(np.diff(cuts)[1:-1]))
+    if pitch<=0:
+        return []
+    return [i for i,(x,y,X,Y) in enumerate(r['boxes'])
+            if (cuts[1]-cuts[0]<.45*pitch and Y<=cuts[1])
+            or (cuts[-1]-cuts[-2]<.45*pitch and y>=cuts[-2])]
+
+
 def source_layout_review(mask,orientation='vertical'):
     """Persist disjoint source-space evidence; does not change actual segmentation."""
     from .glyph_budget import mask_evidence
@@ -114,5 +133,7 @@ def source_layout_review(mask,orientation='vertical'):
     meta={k:r[k] for k in ('status','boxes','vertical_rules','row_cuts','row_peaks','column_bands') if k in r}
     return dict(meta,coordinates='original source pixel coordinates',used_for_recognition=False,
                 used_for_ordered_reconstruction=False,source_ink_pixels=int(m.sum()),
+                edge_row_review_indices=edge_row_review(r),
+                edge_row_review_warning='Short terminal strips may contain clipped real glyphs. Keep all candidate boxes and ink; only flag for review.',
                 partition_coverage=1.0,pixel_classes={k:mask_evidence(r[k]) for k in names},
                 warning='Candidate layout only. Marginal and rule classes may contain actual glyph ink. Never discard or promote them automatically.')
