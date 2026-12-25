@@ -132,10 +132,24 @@ def main():
     p.add_argument("--cluster-layout-review",action="store_true",help="Optional geometry-only variable-spacing layout/ink ownership review, no default recognition changes.")
     p.add_argument("--component-layout-review",action="store_true",help="Optional exclusive component/side annotation review; no recognition or order changes.")
     p.add_argument("--unruled-flow-review",action="store_true",help="Optional unruled vertical layout alternatives; no recognition or order changes.")
+    p.add_argument("--historical-reference-bank",help="Optional local historical shape reference bank; alternatives only, no default recognition/order changes.")
+    p.add_argument("--historical-reference-mode",choices=["raster","geometry","hybrid"],default="hybrid")
     a=p.parse_args();
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
+    historical=None
+    historical_meta=None
+    if a.historical_reference_bank:
+        from .historical_reference import HistoricalReference
+        import hashlib
+        bank_path=Path(a.historical_reference_bank)
+        historical=HistoricalReference.from_npz(bank_path)
+        h=hashlib.sha256()
+        with bank_path.open("rb") as f:
+            for chunk in iter(lambda:f.read(1048576),b""):h.update(chunk)
+        digest=h.hexdigest()
+        historical_meta=dict(reference_bank_sha256=digest,reference_count=len(historical.labels),label_count=len(set(historical.labels)),mode=a.historical_reference_mode,used_for_recognition=False,used_for_ordered_reconstruction=False,warning="Style-dependent, uncalibrated shape alternatives only; label inventory is incomplete, unknown labels can rank incorrectly; no historical pen order inferred.")
     flow_review=None
     if a.unruled_flow_review:
         from .flow_layout import source_flow_review
@@ -197,6 +211,10 @@ def main():
             r['status']='candidate_ranked'
             r['work_counters']=decision.get('work_counters',{})
             r['graph_stats']=decision.get('graph_stats',{})
+        if historical is not None:
+            candidates=[] if decision.get('status')=='review_budget' else historical.query(m,a.historical_reference_mode,k=5)
+            status='not_run_review_budget' if decision.get('status')=='review_budget' else 'shape_candidates_unconfirmed' if candidates else 'insufficient_observed_shape'
+            r['historical_reference_review']=dict(status=status,candidates=candidates,used_for_recognition=False,used_for_ordered_reconstruction=False)
         if boxes is not None:r['requested_bbox_px']=boxes[i]
         attach_source_coordinates(r,source_mask,preprocessing['working_to_source'])
         results.append(r)
@@ -208,5 +226,6 @@ def main():
     if cluster_review is not None:payload['cluster_layout_review']=cluster_review
     if component_review is not None:payload['component_layout_review']=component_review
     if flow_review is not None:payload['unruled_flow_review']=flow_review
+    if historical_meta is not None:payload['historical_reference_review']=historical_meta
     Path(a.output).write_text(json.dumps(payload,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
