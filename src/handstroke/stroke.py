@@ -134,7 +134,10 @@ def main():
     p.add_argument("--unruled-flow-review",action="store_true",help="Optional unruled vertical layout alternatives; no recognition or order changes.")
     p.add_argument("--historical-reference-bank",help="Optional local historical shape reference bank; alternatives only, no default recognition/order changes.")
     p.add_argument("--historical-reference-mode",choices=["raster","geometry","hybrid"],default="hybrid")
+    p.add_argument("--reference-layout-review",action="store_true",help="Optional reference-assisted layout proposal; never changes recognition/order.")
+    p.add_argument("--reference-layout-config",help="Calibration JSON for the supplied historical reference bank.")
     a=p.parse_args();
+    if a.reference_layout_review and (not a.historical_reference_bank or not a.reference_layout_config):p.error('--reference-layout-review requires --historical-reference-bank and --reference-layout-config')
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
@@ -150,6 +153,11 @@ def main():
             for chunk in iter(lambda:f.read(1048576),b""):h.update(chunk)
         digest=h.hexdigest()
         historical_meta=dict(reference_bank_sha256=digest,reference_count=len(historical.labels),label_count=len(set(historical.labels)),mode=a.historical_reference_mode,used_for_recognition=False,used_for_ordered_reconstruction=False,warning="Style-dependent, uncalibrated shape alternatives only; label inventory is incomplete, unknown labels can rank incorrectly; no historical pen order inferred.")
+    reference_layout_review=None
+    if a.reference_layout_review:
+        from .reference_layout import source_reference_layout_review
+        config=json.loads(Path(a.reference_layout_config).read_text())
+        reference_layout_review=source_reference_layout_review(im,source_mask,historical,config,historical_meta["reference_bank_sha256"],a.orientation,a.polarity)
     flow_review=None
     if a.unruled_flow_review:
         from .flow_layout import source_flow_review
@@ -227,5 +235,6 @@ def main():
     if component_review is not None:payload['component_layout_review']=component_review
     if flow_review is not None:payload['unruled_flow_review']=flow_review
     if historical_meta is not None:payload['historical_reference_review']=historical_meta
+    if reference_layout_review is not None:payload['reference_layout_review']=reference_layout_review
     Path(a.output).write_text(json.dumps(payload,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
