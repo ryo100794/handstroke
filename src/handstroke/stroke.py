@@ -127,10 +127,15 @@ def main():
     p.add_argument("--retrieval",choices=["legacy","expanded","relational","diverse"],default="legacy");p.add_argument("--geometry-index",default="geometry_features.npz")
     p.add_argument("--weak-ink-review",action="store_true",help="Preserve optional observed weak-ink candidate masks in source coordinates; recognition unchanged.")
     p.add_argument("--ruled-layout-review",action="store_true",help="Record source-coordinate ruled vertical layout and pixel classes; recognition unchanged.")
+    p.add_argument("--grid-layout-review",action="store_true",help="Optional grayscale and row-grid hypotheses; requires dark-ink polarity and vertical orientation; no recognition changes.")
     a=p.parse_args();
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
+    grid_review=None
+    if a.grid_layout_review:
+        from .grid_layout import source_grid_review
+        grid_review=source_grid_review(im,source_mask,a.orientation,a.polarity)
     layout_review=None
     if a.ruled_layout_review:
         from .ruled_layout import source_layout_review
@@ -178,5 +183,6 @@ def main():
     payload=dict(version='0.7',scoring_profile=a.scoring,retrieval_profile=a.retrieval,glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.')
     if weak_review is not None:payload['weak_ink_review']=weak_review
     if layout_review is not None:payload['ruled_layout_review']=layout_review
+    if grid_review is not None:payload['grid_layout_review']=grid_review
     Path(a.output).write_text(json.dumps(payload,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()
