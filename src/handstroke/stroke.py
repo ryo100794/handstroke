@@ -141,15 +141,21 @@ def main():
     p.add_argument("--continuous-geometry-review",action="store_true",help="Optional label-free observed skeleton paths with unconfirmed geometric continuations.")
     p.add_argument("--contact-mode",choices=["pen","brush","auto"],help="Optional static contact sweep review; default unchanged, no measured dynamics.")
     p.add_argument("--contact-geometry-review",action="store_true",help="Separate unordered graph contact alternatives; does not affect ordered brush playback.")
-    a=p.parse_args();
+    p.add_argument("--glyph-ownership-review",action="store_true",help="Review competing margin-ink ownership masks without changing recognition or ordered strokes.")
+    p.add_argument("--component-interval-review",action="store_true",help="Review no-cut disconnected component partitions of an isolated line; not adopted.")
+    p.add_argument("--glyph-ownership-rank-review",action="store_true",help="Additionally score margin candidates, never replace recognised glyph or order.")
+    a=p.parse_args()
+    if a.glyph_ownership_rank_review:a.glyph_ownership_review=True;
     if (a.contact_mode or a.contact_geometry_review) and a.preprocess!="none":p.error("contact review requires --preprocess none")
     if a.continuous_geometry_review and a.preprocess!="none":p.error("continuous geometry review requires --preprocess none")
+    if (a.glyph_ownership_review or a.component_interval_review) and a.preprocess!="none":p.error("glyph ownership review requires --preprocess none")
     if (a.reference_catalog_order or a.reference_catalog_calibration) and not a.historical_reference_bank:p.error("reference catalogue requires --historical-reference-bank")
     if a.reference_catalog_calibration and (not a.reference_catalog_order or not a.boxes):p.error("reference catalogue calibration requires explicit --boxes and --reference-catalog-order")
     if a.reference_layout_review and (not a.historical_reference_bank or not a.reference_layout_config):p.error('--reference-layout-review requires --historical-reference-bank and --reference-layout-config')
     if a.boxes and a.preprocess in ('frame','frame_deskew'):p.error('--preprocess cannot be combined with explicit source boxes')
     idx=Index.build(a.archive,a.index);v=RetraceIndex(CombinedIndex(idx,a.aspect),scoring=a.scoring,retrieval=a.retrieval,geometry_index=a.geometry_index);ii=InkIndex(a.archive,idx.chars,a.ink_index)
     im,mask,threshold=read_mask(a.image,polarity=a.polarity);source_mask=mask;boxes=json.load(open(a.boxes)) if a.boxes else None
+    ownership_raw_mask=read_mask(a.image,min_area=1,polarity=a.polarity)[1] if (a.glyph_ownership_review or a.component_interval_review) else None
     historical=None
     historical_meta=None
     catalog_gate=None
@@ -261,10 +267,23 @@ def main():
                 from .reference_catalog import accept
                 r['historical_reference_review']['open_set_review_gate_pass']=accept(candidates,catalog_gate)
                 r['historical_reference_review']['confirmed_label']=None
+        if a.glyph_ownership_review:
+            from .glyph_ownership import ownership_hypotheses
+            # Explicit requested window is kept, not the tight box used for scoring.
+            rawbox=boxes[i] if boxes is not None else box
+            bx,by,bX,bY=map(int,rawbox)
+            r['glyph_ownership_review']=ownership_hypotheses(ownership_raw_mask[by:bY,bx:bX])
+            r['glyph_ownership_review']['window_bbox_px']=[bx,by,bX,bY]
+            if a.glyph_ownership_rank_review:
+                from .glyph_ownership import rank_ownership_candidates
+                r['glyph_ownership_review']['ranking_review']=rank_ownership_candidates(r['glyph_ownership_review'],adapter.query)
         if boxes is not None:r['requested_bbox_px']=boxes[i]
         attach_source_coordinates(r,source_mask,preprocessing['working_to_source'])
         results.append(r)
     payload=dict(version='0.7',scoring_profile=a.scoring,retrieval_profile=a.retrieval,glyphs=results,preprocessing=preprocessing,coverage=coverage_report(mask,results),segmentation=dict(method='explicit_boxes' if boxes is not None else ('vector_score_DP' if a.segmentation=='vector_dp' else 'projection'),lines=segmentation),warning='Static ink: historical pen order, force and timing unobserved. Speed/time are synthetic and pressure is relative width-based.')
+    if a.component_interval_review:
+        from .glyph_ownership import component_interval_review
+        payload['component_interval_review']=component_interval_review(ownership_raw_mask,a.orientation)
     if weak_review is not None:payload['weak_ink_review']=weak_review
     if layout_review is not None:payload['ruled_layout_review']=layout_review
     if grid_review is not None:payload['grid_layout_review']=grid_review
