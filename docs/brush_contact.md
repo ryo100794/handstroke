@@ -78,3 +78,43 @@ candidate samples relative to nearby paper. It is contrast evidence,
 not an assertion of dry-bristle ink. Fast motion, low ink, split bristles
 and physical lift all remain possible. The current model deliberately
 does not infer a unique speed, ink quantity or pressure from a gap.
+
+## Horizontal gesture prior: independent entry, pull and lift
+The explicit brush contact mode now models horizontal-opening guides using
+KanjiVG stroke-type evidence and matched start geometry; a horizontal terminal
+gesture is restricted to pure horizontal `㇐`-family guides whose observed
+matched terminal direction is rightward. Horizontal folds get entry only,
+not an inappropriate horizontal termination. Ambiguous stroke types are
+not coerced to horizontal. If calling the review API without a dictionary
+archive, the geometric eligibility is marked provisional. Pen/ellipse
+comparison, original recognition, original ordered path and gap assignment
+remain the previous model.
+
+The user-specified **paper-plane top-left to bottom-right diagonal entry**
+is independent of the physical z-lowering prior and the observed pull
+direction. Simulated contact is ramped from hover to first contact and press;
+footprint long-axis polarity and width are fitted within a bounded family.
+The contact rotates via arclength relaxation toward the existing rightward
+pull. A separate lagged bristle-motion proxy follows the root-position proxy;
+it is not the tapered footprint extremity. The contact center, tapered
+extremity, root, bristle follower and observed centerline are separate.
+For a horizontal terminal, virtual contact returns to an upper-left
+prepare position, forms a smaller diagonal end footprint, then releases in
+the opposite direction while z rises. The final elevated frame deposits no
+ink. This is a user-supplied motion hypothesis, not a verified physical law;
+the previous aligned and downward-only alternatives are retained with their
+shape IoUs, including when the newly specified gesture fits less well.
+
+The output contains `simulated_entry_frames` and `simulated_terminal_frames`
+with null observed position and explicit non-observed status. The original
+matched points and graph edges are never replaced or extended by these frames.
+Every simulated gesture state contains relative virtual time fraction, root
+speed/load/z priors, separate footprint orientation and positions. Physical
+force, z/shaft tilt, speed, historical time and contact are not observed.
+Virtual predicted ink, source overlap, missing and excess remain separately
+accounted. Within-guide gap hypotheses and unassigned geometry are unchanged.
+The bounded fit retains score summaries and a single best full candidate,
+not all candidate rasters in memory. A downward-only family and legacy aligned
+baseline are scored independently; the diagonal prior is explicitly chosen
+by user's brush motion specification, not as an automatic historical or
+silhouette classification.

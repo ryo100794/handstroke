@@ -248,7 +248,7 @@ def main():
         if a.contact_mode:
             from .brush_fit import ordered_contact_review
             from .glyph_budget import mask_evidence
-            r['contact_review']=dict(status='review_budget',source=mask_evidence(m),origin_px=[x,y],used_for_recognition=False,used_for_ordered_reconstruction=False) if decision.get('status')=='review_budget' else ordered_contact_review(m,r['best_ordered_trajectory'],(x,y),a.contact_mode,grayscale=np.asarray(im.convert('L'))[y:Y,x:X])
+            r['contact_review']=dict(status='review_budget',source=mask_evidence(m),origin_px=[x,y],used_for_recognition=False,used_for_ordered_reconstruction=False) if decision.get('status')=='review_budget' else ordered_contact_review(m,r['best_ordered_trajectory'],(x,y),a.contact_mode,grayscale=np.asarray(im.convert('L'))[y:Y,x:X],dictionary_archive=a.archive)
         if a.contact_geometry_review:
             from .brush_fit import contact_review
             from .glyph_budget import mask_evidence

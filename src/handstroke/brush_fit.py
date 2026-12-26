@@ -259,7 +259,7 @@ def gap_contact_hypotheses(mask,fragments,origin=(0,0),grayscale=None):
         out.append(dict(after_fragment=j,before_fragment=j+1,distance_px=L,tangent_alignment=alignment,endpoint_tangent_alignments=endpoint_alignments,shorter_fragment_extent_px=extent,static_continuity_geometrically_plausible=bool(latent)and plausible,latent_review_grade='local_supported'if latent and plausible else 'weak_geometry_only'if latent else 'no_local_support',latent_continuation_points_px=latent,latent_only=True,used_for_observed_graph=False,used_for_ink_render_or_score=False,latent_path_blank_fraction=blank,weak_ink_evidence=weak,continuous_contact_with_missing_deposition='candidate'if latent else 'not_supported_by_local_geometry',fast_motion_or_dry_ink_or_split_bristles='unmeasured_possible_causes',true_lift='alternative_unconfirmed',historical_contact_through_gap=None,relative_gap_speed=None,warning='Static scan cannot determine contact or speed through this gap. Dashed candidate is not observed ink.'))
     return out
 
-def ordered_contact_review(mask,reconstruction,origin=(0,0),mode='brush',max_pixels=100000,max_points=12000,grayscale=None):
+def ordered_contact_review(mask,reconstruction,origin=(0,0),mode='brush',max_pixels=100000,max_points=12000,grayscale=None,dictionary_archive=None):
     """Fit contact states only along the existing dictionary-matched motion.
 
     A fragment is traversed in its original dictionary-guided order/direction,
@@ -270,7 +270,10 @@ def ordered_contact_review(mask,reconstruction,origin=(0,0),mode='brush',max_pix
     m=np.asarray(mask,bool);origin=np.asarray(origin,int)
     if m.ndim!=2 or origin.shape!=(2,):raise ValueError('invalid mask/origin')
     source=mask_evidence(m)
-    common=dict(source=source,origin_px=origin.tolist(),mode=mode,model_version='ordered_contact_sweep_arclength_v1',historical_order_observed=False,used_for_recognition=False,used_for_ordered_reconstruction=False,observed_geometry_replaced=False,character=reconstruction.get('character'),motion_source='existing_dictionary_matched_trajectory',dictionary_direction_preserved=True,classification_confirmed=False)
+    common=dict(source=source,origin_px=origin.tolist(),mode=mode,model_version='ordered_contact_sweep_arclength_gesture_v3',historical_order_observed=False,used_for_recognition=False,used_for_ordered_reconstruction=False,observed_geometry_replaced=False,character=reconstruction.get('character'),motion_source='existing_dictionary_matched_trajectory',dictionary_direction_preserved=True,classification_confirmed=False)
+    from .brush_entry import dictionary_entry_types,horizontal_opening_type
+    guide_types=dictionary_entry_types(dictionary_archive,reconstruction.get('character')) if dictionary_archive else {}
+    common['entry_guide_type_source']='KanjiVG explicit stroke type' if guide_types else 'observed-start geometry only; reference type unavailable'
     st=reconstruction.get('strokes',[])
     n=sum(len(f)for s in st for f in s.get('fragments',[]))
     if m.size>max_pixels or n>max_points:return dict(common,status='review_budget',source_unassigned=source)
@@ -294,7 +297,7 @@ def ordered_contact_review(mask,reconstruction,origin=(0,0),mode='brush',max_pix
     for model in models:
         pred=np.zeros(m.shape,bool);strokes=[]
         for s in st:
-            fragments=[]
+            fragments=[];initial_press_radius_hint=None
             for j,f in enumerate(s.get('fragments',[])):
                 if not f:continue
                 # Matching already produced source coordinates. Do not resample.
@@ -308,8 +311,31 @@ def ordered_contact_review(mask,reconstruction,origin=(0,0),mode='brush',max_pix
                 r=edt[ij[:,1],ij[:,0]]
                 lo,hi,best,_,_,trials=_fit_path(p,r,m,model,allow_reverse=False,terminal_fragment=j==len(s.get('fragments',[]))-1,initial_fragment=j==0)
                 assert best[1] is False
-                pred[lo[1]:hi[1],lo[0]:hi[0]]|=best[4]
-                for z in best[5]:
+                # Explicit diagonal entry and terminal gesture are virtual
+                # contact phases; preserve the exact dictionary-matched path.
+                entry_review=dict(status='not_horizontal_brush_gesture',selected=False)
+                entry_frames=[];terminal_frames=[];points=best[5];fit_metrics=best[6]
+                kind=guide_types.get(s.get('stroke_index'))
+                guide_ok=horizontal_opening_type(kind) if dictionary_archive else True
+                pure_horizontal=bool(isinstance(kind,str) and kind.startswith('㇐') and '/'not in kind)if dictionary_archive else True
+                initial_ok=j==0 and guide_ok
+                terminal_ok=j==len(s.get('fragments',[]))-1 and pure_horizontal
+                if model in ('teardrop','lag') and (initial_ok or terminal_ok):
+                    from .brush_gesture import fit_horizontal_gesture
+                    candidate=fit_horizontal_gesture(m,points,model,initial=initial_ok,terminal=terminal_ok,initial_press_radius_hint=initial_press_radius_hint)
+                    if candidate['selected']:
+                        pred|=candidate['prediction'];points=candidate['points'];entry_frames=candidate['entry_frames'];terminal_frames=candidate['terminal_frames'];fit_metrics=candidate['stroke_fit']
+                        entry_review={k:v for k,v in candidate.items()if k not in ('points','entry_frames','terminal_frames','prediction')}
+                        if entry_frames:initial_press_radius_hint=entry_frames[-1]['footprint_radius_px']
+                    else:pred[lo[1]:hi[1],lo[0]:hi[0]]|=best[4]
+                else:pred[lo[1]:hi[1],lo[0]:hi[0]]|=best[4]
+                entry_review['dictionary_stroke_type']=kind
+                entry_review['entry_eligibility_basis']='explicit dictionary type and matched-start/end geometry'if dictionary_archive else 'matched geometry only, not verified guide type'
+                gesture_coords=('footprint_center_px','rounded_head_px','tapered_tip_candidate_px','bristle_tip_candidate_px','bristle_tip_motion_proxy_px','root_position_proxy_px','contact_follower_proxy_px')
+                for ef in entry_frames+terminal_frames:
+                    for coord in gesture_coords:
+                        if coord in ef:ef[coord]=(np.asarray(ef[coord])+origin).tolist()
+                for z in points:
                     xy=np.asarray(z['position_px']);phi=z['footprint_orientation_rad'];normal=np.array([-np.sin(phi),np.cos(phi)]);width=[]
                     for sign in (-1,1):
                         distance=0.
@@ -320,9 +346,11 @@ def ordered_contact_review(mask,reconstruction,origin=(0,0),mode='brush',max_pix
                         width.append(distance)
                     z['observed_boundary_halfwidth_px']=width;z['observed_boundary_asymmetry_px']=width[1]-width[0]
                     z['position_px']=(xy+origin).tolist();z['footprint_center_px']=(np.asarray(z['footprint_center_px'])+origin).tolist()
+                    for coord in gesture_coords[1:]:
+                        if coord in z:z[coord]=(np.asarray(z[coord])+origin).tolist()
                     z['motion_direction_source']='dictionary_matched_direction';z['historical_direction_observed']=False
-                assert [z['position_px']for z in best[5]]==[[float(z['x_px']),float(z['y_px'])]for z in f]
-                fragments.append(dict(fragment_index=j,simulated=True,render_contact_reset_before=True,render_contact_reset_after=True,historical_lift_observed=None,contact_before='dictionary_stroke_start_prior'if j==0 else 'same_stroke_gap_contact_unknown',contact_after='dictionary_stroke_end_prior'if j==len(s.get('fragments',[]))-1 else 'same_stroke_gap_contact_unknown',phase_candidate=best[2],scale=best[3],fit_metrics=best[6],trials=trials,points=best[5],direction_reversed=False))
+                assert [z['position_px']for z in points]==[[float(z['x_px']),float(z['y_px'])]for z in f]
+                fragments.append(dict(fragment_index=j,simulated=True,render_contact_reset_before=True,render_contact_reset_after=True,historical_lift_observed=None,contact_before='dictionary_stroke_start_prior'if j==0 else 'same_stroke_gap_contact_unknown',contact_after='dictionary_stroke_end_prior'if j==len(s.get('fragments',[]))-1 else 'same_stroke_gap_contact_unknown',phase_candidate=best[2],scale=best[3],fit_metrics=fit_metrics,trials=trials,points=points,entry_review=entry_review,simulated_entry_frames=entry_frames,simulated_terminal_frames=terminal_frames,direction_reversed=False))
             strokes.append(dict(stroke_index=s.get('stroke_index'),stroke_id=s.get('stroke_id'),status=s.get('status'),gap_count=s.get('gap_count'),source_reused_edge_fraction=s.get('reused_edge_fraction'),gap_contact_hypotheses=gap_contact_hypotheses(m,s.get('fragments',[]),origin,grayscale),fragments=fragments,matched_fragment_count=sum(x.get('simulated',False)for x in fragments)))
         result=dict(model=model,strokes=strokes,fit_metrics=metrics(m,pred),predicted_footprint=mask_evidence(pred),unexplained_source=mask_evidence(m&~pred),predicted_excess=mask_evidence(pred&~m))
         result['simulated_points']=sum(len(f['points'])for s in strokes for f in s['fragments']if f.get('simulated'))
