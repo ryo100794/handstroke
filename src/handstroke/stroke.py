@@ -144,6 +144,7 @@ def main():
     p.add_argument("--glyph-ownership-review",action="store_true",help="Review competing margin-ink ownership masks without changing recognition or ordered strokes.")
     p.add_argument("--component-interval-review",action="store_true",help="Review no-cut disconnected component partitions of an isolated line; not adopted.")
     p.add_argument("--glyph-ownership-rank-review",action="store_true",help="Additionally score margin candidates, never replace recognised glyph or order.")
+    p.add_argument("--brush-identity-review",action="store_true",help="Report vector/raster agreement and unconfirmed alternatives, without changing recognition or stroke order.")
     a=p.parse_args()
     if a.glyph_ownership_rank_review:a.glyph_ownership_review=True;
     if (a.contact_mode or a.contact_geometry_review) and a.preprocess!="none":p.error("contact review requires --preprocess none")
@@ -244,6 +245,9 @@ def main():
             r['status']='candidate_ranked'
             r['work_counters']=decision.get('work_counters',{})
             r['graph_stats']=decision.get('graph_stats',{})
+        if a.brush_identity_review:
+            from .brush_identification import identity_review
+            r["brush_identity_review"]=identity_review(r.get("vector_candidates",[]),r.get("ink_candidates",[]))
         if a.continuous_geometry_review:
             if decision.get('status')=='review_budget':
                 from .glyph_budget import mask_evidence
