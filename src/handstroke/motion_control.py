@@ -134,7 +134,8 @@ def compile_control(data,tool="brush",stiffness=3.):
     r=data["reconstruction"];c=data["contact"]
     if r["character"]!=c["character"]:raise ValueError("mismatched class")
     src=mask_read(c["source"]);origin=np.asarray(c["origin_px"])
-    lag={s["stroke_index"]:s for s in next(m for m in c["models"]if m["model"]=="lag")["strokes"]}
+    lag={s["stroke_index"]:s for s in next((m for m in c["models"]if m["model"]=="lag"),{"strokes":[]})["strokes"]}
+    if tool=="brush" and not lag:raise ValueError("brush requires matched lag contact review")
     frames=[];missing=[];acc=np.zeros_like(src);time=0.;last=None;vel=None
     def append(f,index,frag):
         nonlocal time,last,vel
@@ -148,6 +149,7 @@ def compile_control(data,tool="brush",stiffness=3.):
     for s in r["strokes"]:
         i=s["stroke_index"]
         lookup={f["fragment_index"]:f for f in lag.get(i,{}).get("fragments",[])}
+        if not s["fragments"]:missing.append({"stroke_index":i,"fragment_index":None,"reason":"no_observed_route","source_points":0})
         for j,fragment in enumerate(s["fragments"]):
             q=lookup.get(j)
             if not fragment or (tool=="brush" and(not q or not q.get("simulated")or not q.get("points"))):
