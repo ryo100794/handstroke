@@ -66,25 +66,37 @@ def controlled_hair_step(H,root,prior,compression,dt,scale,H0,yaw,normal_stiffne
   out.append(dict(ring=z["ring"],anchor_xy=anchor.tolist(),tip_xy=tip.tolist(),contact_end_xy=np.asarray(ce).tolist(),normal_load=N,regime=regime,tip_height_px=max(0.,g-compression),contact_radius_px=(.19-.035*.8)*scale if N>0 else 0.,tip_radius_px=(.055*scale+.055*math.sqrt(min(e,scale)*scale))if N>0 else 0.,contact_length_px=l,free_arc_length_px=free,total_curve_length_px=total,free_length_px=z["free_length_px"],length_bound_exceeded=bool(N>0 and total>z["free_length_px"]+1e-5),length_limit_slip=length_clip,curve_xyz=curve,bend_px=float(np.linalg.norm(target-tip)),effective_compression=e,effective_gap=float(g)))
  return out
 
-def frames_brush(src,points,origin,stiffness=3.):
+def frames_brush(src,points,origin,stiffness=3.,adjustments=None):
     geo=entry_geometry(src,points,origin);scale=geo["scale"];H=bundle(scale)
     Lmax=max(h["free_length_px"]for h in H);H0=math.sqrt(Lmax**2-scale**2)*.98
     P=hold_path(points,geo,H0,Lmax,True)
     prev=np.array(P[0]["root_px"])+np.asarray([h["free_tip_xy"]for h in H])
     pp=np.array([q["root_px"]for q in P if q["phase"]=="pull"])
     ds=np.r_[0,np.cumsum(np.linalg.norm(np.diff(pp,axis=0),axis=1))] if len(pp) else np.array([0.])
-    n=0;target=None
-    for q in P:
+    n=0;target=None;last_root=None
+    if adjustments is not None and len(adjustments)!=len(P):raise ValueError("adjustment/frame mismatch")
+    for index,q in enumerate(P):
         phase=q["phase"];dt=q["dt"];root=np.asarray(q["root_px"]);yaw=0.
         if phase=="pull":
             yaw=math.radians(8)*math.sin(math.pi*float(ds[n]/max(ds[-1],1e-9)));n+=1
+        base_root=root.copy();base_yaw=yaw;load_factor=1.
+        if adjustments is not None:
+            a=adjustments[index]
+            if a["phase"]!=phase:raise ValueError("adjustment phase mismatch")
+            root=root+np.asarray(a["root_offset_px"],float);yaw+=float(a["yaw_offset_rad"]);load_factor=float(a["load_factor"])
+            if phase!="pull" and (np.linalg.norm(root-base_root)>1e-9 or abs(yaw-base_yaw)>1e-9 or load_factor!=1.):raise ValueError("non-pull adjustment rejected")
+            if last_root is not None:
+                olddist=np.linalg.norm(base_root-np.asarray(P[index-1]["root_px"]))
+                newdist=np.linalg.norm(root-last_root)
+                dt*=max(1.,newdist/max(olddist,.25))
+        last_root=root.copy()
         gaps=effective_gaps(H,root,prev,yaw)
         z_target=H0-q["compression_px"]+q["shaft_height_px"]
         # Hold the attained entry load; corner unloading and end phases
         # are position-controlled and never co-command load.
         use_hold=phase=="pull" and target is not None
         ctl=normal_axis("load" if use_hold else "z",z=None if use_hold else z_target,
-            load=target if use_hold else None,gaps=gaps,H0=H0,stiffness=stiffness,
+            load=target*load_factor if use_hold else None,gaps=gaps,H0=H0,stiffness=stiffness,
             z_bounds=(.2*scale,H0+1.3*scale))
         comp=max(0.,H0-ctl["z_actual_px"]);air=max(0.,ctl["z_actual_px"]-H0)
         hairs=controlled_hair_step(H,root,prev,comp,dt,scale,H0,yaw,stiffness)
@@ -105,7 +117,7 @@ def frames_brush(src,points,origin,stiffness=3.):
           contact_count=sum(h["normal_load"]>0 for h in hairs),paper_contact=N>0,
           observed_centerline_px=q.get("observed_centerline_px"),predicted_ink=pack(ink),
           ink_transfer_state="model_footprint_not_measured",entry_status=geo["status"],
-          inter_hair_contact_mode="not_solved_reduced_model",length_exceed_count=sum(h["length_bound_exceeded"]for h in hairs))
+          inter_hair_contact_mode="not_solved_reduced_model",length_exceed_count=sum(h["length_bound_exceeded"]for h in hairs),**({} if adjustments is None else dict(root_offset_px=(root-base_root).tolist(),yaw_offset_rad=yaw-base_yaw,held_load_factor=load_factor)))
 
 def frames_pen(src,fragment,origin,stiffness=3.):
     xy=np.array([[p["x_px"],p["y_px"]]for p in fragment],float);width=np.array([max(.5,p["width_px"])for p in fragment])
@@ -129,7 +141,7 @@ def frames_pen(src,fragment,origin,stiffness=3.):
     yield frame(xy[-1],"vertical_lift",1.,None,.15,0.)
     yield frame(xy[-1],"vertical_lift",2.,None,.15,0.)
 
-def compile_control(data,tool="brush",stiffness=3.):
+def compile_control(data,tool="brush",stiffness=3.,adjustments=None):
     if tool not in ("pen","brush"):raise ValueError("explicit pen/brush mode required")
     r=data["reconstruction"];c=data["contact"]
     if r["character"]!=c["character"]:raise ValueError("mismatched class")
@@ -154,7 +166,7 @@ def compile_control(data,tool="brush",stiffness=3.):
             q=lookup.get(j)
             if not fragment or (tool=="brush" and(not q or not q.get("simulated")or not q.get("points"))):
                 missing.append({"stroke_index":i,"fragment_index":j,"reason":"motion_unresolved","source_points":len(fragment)});continue
-            F=frames_brush(src,q["points"],origin,stiffness) if tool=="brush" else frames_pen(src,fragment,origin,stiffness)
+            F=frames_brush(src,q["points"],origin,stiffness,None if adjustments is None else adjustments.get((i,j))) if tool=="brush" else frames_pen(src,fragment,origin,stiffness)
             first=True
             for f in F:
                 if first and frames:
